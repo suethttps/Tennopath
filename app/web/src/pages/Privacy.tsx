@@ -14,7 +14,12 @@ export default function Privacy() {
       </p>
       <h2>{t('O que guardamos com uma conta', 'What we keep with an account')}</h2>
       <ul>
-        <li>{t('Seu e-mail, para mandar o link de entrada.', 'Your email, to send you the sign-in link.')}</li>
+        <li>
+          {t(
+            'Seu nome de usuário e a chave do app autenticador, para conferir o código de entrada. Se você entrar por link no e-mail, o e-mail no lugar deles.',
+            'Your username and the authenticator app key, to check your sign-in code. If you sign in with an email link, your email instead.',
+          )}
+        </li>
         <li>
           {t(
             'Seu progresso: os itens, mods, missões e Intrínsecos que você marcou, e o MR que você informou.',
@@ -23,22 +28,22 @@ export default function Privacy() {
         </li>
         <li>
           {t(
-            'Um cookie de sessão para manter você conectado, e o endereço IP de cada pedido de link, apagado em até um dia, para evitar abuso.',
-            'A session cookie to keep you signed in, and the IP address of each link request, deleted within a day, to prevent abuse.',
+            'Um cookie de sessão para manter você conectado, e o endereço IP de cada tentativa de entrada e de cada conta criada, apagado em até um dia, para evitar abuso.',
+            'A session cookie to keep you signed in, and the IP address of each sign-in attempt and each new account, deleted within a day, to prevent abuse.',
           )}
         </li>
       </ul>
       <p>
         {t(
-          'Não pedimos nem guardamos o login ou a senha da sua conta Warframe. Não vendemos nem compartilhamos seus dados; o e-mail só passa pelo serviço que entrega a mensagem.',
-          'We never ask for or keep your Warframe account login or password. We do not sell or share your data; your email only goes through the service that delivers the message.',
+          'Não pedimos nem guardamos o login ou a senha da sua conta Warframe. Não vendemos nem compartilhamos seus dados; se você usar o e-mail, ele só passa pelo serviço que entrega a mensagem.',
+          'We never ask for or keep your Warframe account login or password. We do not sell or share your data; if you use your email, it only goes through the service that delivers the message.',
         )}
       </p>
       <h2>{t('Apagar seus dados', 'Deleting your data')}</h2>
       <p>
         {t(
-          'Em “Conta” → “Apagar conta”, o e-mail, o progresso guardado e as sessões são apagados na hora. Para levar uma cópia do progresso, use “Salvar progresso” → “Baixar”.',
-          'In “Account” → “Delete account”, your email, the stored progress and the sessions are deleted right away. To keep a copy of your progress, use “Save progress” → “Download”.',
+          'Em “Conta” → “Apagar conta”, o nome de usuário (ou e-mail), a chave do app, o progresso guardado e as sessões são apagados na hora. Para levar uma cópia do progresso, use “Salvar progresso” → “Baixar”.',
+          'In “Account” → “Delete account”, your username (or email), the app key, the stored progress and the sessions are deleted right away. To keep a copy of your progress, use “Save progress” → “Download”.',
         )}
       </p>
       <p>

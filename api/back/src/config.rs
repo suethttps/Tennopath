@@ -7,6 +7,8 @@ pub struct Config {
     pub data_warframe_url: String,
     /// Endereço do site, usado no link mágico. `https` liga o cookie `Secure`.
     pub public_url: String,
+    /// Entrar por link no e-mail. Desligado por padrão: o site oferece só o app autenticador.
+    pub auth_email: bool,
     pub smtp: SmtpConfig,
 }
 
@@ -68,6 +70,11 @@ impl Config {
             public_url.starts_with("https://") || public_url.starts_with("http://"),
             "PUBLIC_URL deve começar com http:// ou https://"
         );
+        let auth_email = match var("AUTH_EMAIL").as_deref().unwrap_or("off") {
+            "on" => true,
+            "off" => false,
+            other => anyhow::bail!("AUTH_EMAIL deve ser on ou off (veio {other:?})"),
+        };
         Ok(Self {
             port: var("API_PORT").and_then(|p| p.parse().ok()).unwrap_or(8080),
             database_url: var("DATABASE_URL")
@@ -75,6 +82,7 @@ impl Config {
             data_warframe_url: var("DATA_WARFRAME_URL")
                 .unwrap_or_else(|| "http://localhost:8081".into()),
             public_url,
+            auth_email,
             smtp,
         })
     }
@@ -96,6 +104,10 @@ mod tests {
     fn padroes_de_dev() {
         let c = config(&[("DATABASE_URL", "postgres://x")]).unwrap();
         assert_eq!(c.public_url, "http://localhost:5173");
+        assert!(
+            !c.auth_email,
+            "e-mail desligado até o domínio ter SPF e DKIM"
+        );
         assert_eq!(
             (c.smtp.host.as_str(), c.smtp.port, c.smtp.tls),
             ("localhost", 1025, SmtpTls::None)
@@ -120,6 +132,12 @@ mod tests {
         assert!(config(&[("DATABASE_URL", "x"), ("SMTP_TLS", "ssl")]).is_err());
         assert!(config(&[("DATABASE_URL", "x"), ("PUBLIC_URL", "exemplo.com")]).is_err());
         assert!(config(&[("DATABASE_URL", "x"), ("SMTP_PORT", "abc")]).is_err());
+        assert!(config(&[("DATABASE_URL", "x"), ("AUTH_EMAIL", "sim")]).is_err());
+        assert!(
+            config(&[("DATABASE_URL", "x"), ("AUTH_EMAIL", "on")])
+                .unwrap()
+                .auth_email
+        );
         let c = config(&[
             ("DATABASE_URL", "x"),
             ("PUBLIC_URL", "https://tennospath.com/"),

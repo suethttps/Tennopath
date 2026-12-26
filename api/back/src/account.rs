@@ -1,4 +1,5 @@
-//! Contas do Tennos Path: entrar por link mágico no e-mail e guardar o progresso.
+//! Contas do Tennos Path: entrar com app autenticador (ou link no e-mail, se ligado) e
+//! guardar o progresso.
 //!
 //! Nada aqui tem a ver com a conta Warframe: o site nunca pede login ou senha do jogo.
 //! Tokens (link e sessão) só existem no banco como hash SHA-256.
@@ -16,6 +17,7 @@ use sha2::{Digest, Sha256};
 use crate::{
     mail::Mail,
     routes::{ApiError, ApiResult, AppState},
+    totp,
 };
 
 pub const COOKIE: &str = "tp_session";
@@ -26,6 +28,12 @@ const SESSION_DAYS: i32 = 180;
 /// Pedidos de link por e-mail a cada 15 minutos, e por IP a cada hora.
 const PER_EMAIL: i64 = 3;
 const PER_IP: i64 = 10;
+/// Códigos errados por usuário a cada 15 minutos, e por IP a cada hora.
+const TOTP_FAILS_PER_USER: i64 = 5;
+const TOTP_FAILS_PER_IP: i64 = 20;
+/// Contas novas por IP a cada hora.
+const REGISTERS_PER_IP: i64 = 5;
+const ISSUER: &str = "Tennos Path";
 /// O progresso de alguém com tudo marcado fica bem abaixo disso.
 pub const MAX_PROGRESS_BYTES: usize = 1024 * 1024;
 
@@ -57,6 +65,36 @@ pub fn normalize_email(raw: &str) -> Option<String> {
     ok.then_some(email)
 }
 
+/// Nome de usuário: 3 a 24 letras sem acento, números, `_`, `-` ou `.`, em minúsculas.
+pub fn normalize_username(raw: &str) -> Option<String> {
+    let name = raw.trim().to_lowercase();
+    let ok = (3..=24).contains(&name.len())
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"_-.".contains(&b))
+        && name
+            .bytes()
+            .next()
+            .is_some_and(|b| b.is_ascii_alphanumeric());
+    ok.then_some(name)
+}
+
+/// O nginx da frente põe o IP de quem pediu; sem ele (dev) não há limite por IP.
+fn client_ip(headers: &HeaderMap) -> Option<String> {
+    headers
+        .get("x-real-ip")
+        .and_then(|v| v.to_str().ok())
+        .filter(|v| !v.is_empty())
+        .map(str::to_owned)
+}
+
+fn email_off() -> ApiError {
+    ApiError(
+        StatusCode::NOT_FOUND,
+        "entrar por e-mail está desligado".into(),
+    )
+}
+
 fn too_many() -> ApiError {
     ApiError(
         StatusCode::TOO_MANY_REQUESTS,
@@ -78,14 +116,12 @@ pub async fn request_login(
     headers: HeaderMap,
     Json(req): Json<LoginRequest>,
 ) -> ApiResult<StatusCode> {
+    if !s.auth_email {
+        return Err(email_off());
+    }
     let email = normalize_email(&req.email)
         .ok_or_else(|| ApiError(StatusCode::BAD_REQUEST, "e-mail inválido".into()))?;
-    // o nginx da frente põe o IP de quem pediu; sem ele (dev) não há limite por IP
-    let ip = headers
-        .get("x-real-ip")
-        .and_then(|v| v.to_str().ok())
-        .filter(|v| !v.is_empty())
-        .map(str::to_owned);
+    let ip = client_ip(&headers);
 
     sqlx::query("DELETE FROM login_tokens WHERE expires_at < now() - interval '1 day'")
         .execute(&s.pool)
@@ -199,6 +235,9 @@ pub async fn verify(
     State(s): State<AppState>,
     Json(req): Json<VerifyRequest>,
 ) -> ApiResult<Response> {
+    if !s.auth_email {
+        return Err(email_off());
+    }
     let invalid = || {
         ApiError(
             StatusCode::BAD_REQUEST,
@@ -223,7 +262,11 @@ pub async fn verify(
     .bind(&email)
     .fetch_one(&s.pool)
     .await?;
+    start_session(&s, account_id, &email).await
+}
 
+/// Cria a sessão e devolve o cookie, com `{name}` no corpo.
+async fn start_session(s: &AppState, account_id: i64, name: &str) -> ApiResult<Response> {
     sqlx::query("DELETE FROM sessions WHERE expires_at < now()")
         .execute(&s.pool)
         .await?;
@@ -247,7 +290,7 @@ pub async fn verify(
             ""
         }
     );
-    Ok(with_cookie(Json(json!({ "email": email })), &cookie))
+    Ok(with_cookie(Json(json!({ "name": name })), &cookie))
 }
 
 fn with_cookie(body: impl IntoResponse, cookie: &str) -> Response {
@@ -268,7 +311,10 @@ fn clear_cookie() -> String {
 /// Quem está logado. Sem cookie válido a rota responde 401.
 pub struct Session {
     pub account_id: i64,
-    pub email: String,
+    /// O e-mail ou, sem e-mail, o nome de usuário.
+    pub name: String,
+    pub email: Option<String>,
+    pub username: Option<String>,
 }
 
 fn session_cookie(headers: &HeaderMap) -> Option<&str> {
@@ -287,14 +333,14 @@ impl FromRequestParts<AppState> for Session {
     async fn from_request_parts(parts: &mut Parts, s: &AppState) -> Result<Self, ApiError> {
         let unauthorized = || ApiError(StatusCode::UNAUTHORIZED, "entre na sua conta".into());
         let token_hash = hash(session_cookie(&parts.headers).ok_or_else(unauthorized)?);
-        let found: Option<(i64, String)> = sqlx::query_as(concat!(
-            "SELECT a.id, a.email FROM sessions s JOIN accounts a ON a.id = s.account_id",
+        let found: Option<(i64, Option<String>, Option<String>)> = sqlx::query_as(concat!(
+            "SELECT a.id, a.email, a.username FROM sessions s JOIN accounts a ON a.id = s.account_id",
             " WHERE s.token_hash = $1 AND s.expires_at > now()"
         ))
         .bind(&token_hash)
         .fetch_optional(&s.pool)
         .await?;
-        let (account_id, email) = found.ok_or_else(unauthorized)?;
+        let (account_id, email, username) = found.ok_or_else(unauthorized)?;
         // renova no máximo uma vez por dia, para não gravar a cada requisição
         sqlx::query(concat!(
             "UPDATE sessions SET last_seen_at = now(), expires_at = now() + make_interval(days => $2)",
@@ -304,13 +350,27 @@ impl FromRequestParts<AppState> for Session {
         .bind(SESSION_DAYS)
         .execute(&s.pool)
         .await?;
-        Ok(Session { account_id, email })
+        let name = email
+            .clone()
+            .or_else(|| username.clone())
+            .unwrap_or_default();
+        Ok(Session {
+            account_id,
+            name,
+            email,
+            username,
+        })
     }
 }
 
 /// `GET /api/auth/me`
 pub async fn me(session: Session) -> Json<Value> {
-    Json(json!({ "email": session.email }))
+    Json(json!({ "name": session.name }))
+}
+
+/// `GET /api/auth/methods`: como dá para entrar agora.
+pub async fn methods(State(s): State<AppState>) -> Json<Value> {
+    Json(json!({ "email": s.auth_email, "totp": true }))
 }
 
 /// `POST /api/auth/logout`: encerra só esta sessão. Sem sessão também dá certo.
@@ -334,7 +394,195 @@ pub async fn delete_account(State(s): State<AppState>, session: Session) -> ApiR
         .bind(&session.email)
         .execute(&s.pool)
         .await?;
+    sqlx::query("DELETE FROM auth_attempts WHERE username = $1")
+        .bind(&session.username)
+        .execute(&s.pool)
+        .await?;
     Ok(with_cookie(StatusCode::NO_CONTENT, &clear_cookie()))
+}
+
+// ---------- app autenticador ----------
+
+fn now() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .expect("relógio depois de 1970")
+        .as_secs()
+}
+
+fn bad_username() -> ApiError {
+    ApiError(
+        StatusCode::BAD_REQUEST,
+        "nome de usuário inválido: 3 a 24 letras, números, _ - ou .".into(),
+    )
+}
+
+fn taken() -> ApiError {
+    ApiError(StatusCode::CONFLICT, "esse nome já está em uso".into())
+}
+
+#[derive(Deserialize)]
+pub struct SetupRequest {
+    username: String,
+}
+
+/// `POST /api/auth/totp/setup`: confere se o nome está livre e gera o segredo para o app.
+/// Nada é gravado: a conta só nasce no `register`, com um código certo desse segredo.
+pub async fn totp_setup(
+    State(s): State<AppState>,
+    Json(req): Json<SetupRequest>,
+) -> ApiResult<Json<Value>> {
+    let username = normalize_username(&req.username).ok_or_else(bad_username)?;
+    let exists: bool =
+        sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM accounts WHERE username = $1)")
+            .bind(&username)
+            .fetch_one(&s.pool)
+            .await?;
+    if exists {
+        return Err(taken());
+    }
+    let secret = totp::new_secret();
+    let uri = totp::uri(ISSUER, &username, &secret);
+    Ok(Json(json!({
+        "username": username,
+        "secret": totp::base32(&secret),
+        "uri": uri,
+        "qr": totp::qr_svg(&uri),
+    })))
+}
+
+#[derive(Deserialize)]
+pub struct RegisterRequest {
+    username: String,
+    secret: String,
+    code: String,
+}
+
+/// `POST /api/auth/totp/register`: cria a conta se o código bate com o segredo, e entra.
+pub async fn totp_register(
+    State(s): State<AppState>,
+    headers: HeaderMap,
+    Json(req): Json<RegisterRequest>,
+) -> ApiResult<Response> {
+    let username = normalize_username(&req.username).ok_or_else(bad_username)?;
+    let secret = totp::from_base32(&req.secret)
+        .filter(|s| s.len() == totp::SECRET_BYTES)
+        .ok_or_else(|| ApiError(StatusCode::BAD_REQUEST, "segredo inválido".into()))?;
+    let ip = client_ip(&headers);
+    cleanup_attempts(&s).await?;
+    let by_ip: i64 = sqlx::query_scalar(concat!(
+        "SELECT count(*) FROM auth_attempts WHERE kind = 'register'",
+        " AND $1::text IS NOT NULL AND ip = $1 AND created_at > now() - interval '1 hour'"
+    ))
+    .bind(&ip)
+    .fetch_one(&s.pool)
+    .await?;
+    if by_ip >= REGISTERS_PER_IP {
+        return Err(ApiError(
+            StatusCode::TOO_MANY_REQUESTS,
+            "muitas contas criadas daqui: espere um pouco".into(),
+        ));
+    }
+    let step = totp::matching_step(&secret, &req.code, now()).ok_or_else(wrong_code)?;
+    let id: Option<i64> = sqlx::query_scalar(concat!(
+        "INSERT INTO accounts (username, totp_secret, totp_last_step) VALUES ($1, $2, $3)",
+        " ON CONFLICT (username) DO NOTHING RETURNING id"
+    ))
+    .bind(&username)
+    .bind(&secret)
+    .bind(step as i64)
+    .fetch_optional(&s.pool)
+    .await?;
+    let id = id.ok_or_else(taken)?;
+    sqlx::query("INSERT INTO auth_attempts (kind, username, ip) VALUES ('register', $1, $2)")
+        .bind(&username)
+        .bind(&ip)
+        .execute(&s.pool)
+        .await?;
+    start_session(&s, id, &username).await
+}
+
+fn wrong_code() -> ApiError {
+    ApiError(
+        StatusCode::BAD_REQUEST,
+        "usuário ou código incorreto: confira e espere o próximo código".into(),
+    )
+}
+
+async fn cleanup_attempts(s: &AppState) -> Result<(), sqlx::Error> {
+    sqlx::query("DELETE FROM auth_attempts WHERE created_at < now() - interval '1 day'")
+        .execute(&s.pool)
+        .await?;
+    Ok(())
+}
+
+#[derive(Deserialize)]
+pub struct TotpLogin {
+    username: String,
+    code: String,
+}
+
+/// `POST /api/auth/totp/login`: usuário + código do app. Errar muitas vezes bloqueia por um
+/// tempo, e um código aceito não vale de novo (nem em outro aparelho).
+pub async fn totp_login(
+    State(s): State<AppState>,
+    headers: HeaderMap,
+    Json(req): Json<TotpLogin>,
+) -> ApiResult<Response> {
+    let username = normalize_username(&req.username).ok_or_else(wrong_code)?;
+    let ip = client_ip(&headers);
+    cleanup_attempts(&s).await?;
+    let (by_user, by_ip): (i64, i64) = sqlx::query_as(concat!(
+        "SELECT count(*) FILTER (WHERE username = $1 AND created_at > now() - interval '15 minutes'),",
+        " count(*) FILTER (WHERE $2::text IS NOT NULL AND ip = $2 AND created_at > now() - interval '1 hour')",
+        " FROM auth_attempts WHERE kind = 'totp_failed'"
+    ))
+    .bind(&username)
+    .bind(&ip)
+    .fetch_one(&s.pool)
+    .await?;
+    if by_user >= TOTP_FAILS_PER_USER || by_ip >= TOTP_FAILS_PER_IP {
+        return Err(ApiError(
+            StatusCode::TOO_MANY_REQUESTS,
+            "muitos códigos errados: espere alguns minutos".into(),
+        ));
+    }
+
+    let found: Option<(i64, Vec<u8>)> = sqlx::query_as(
+        "SELECT id, totp_secret FROM accounts WHERE username = $1 AND totp_secret IS NOT NULL",
+    )
+    .bind(&username)
+    .fetch_optional(&s.pool)
+    .await?;
+    let matched = found.and_then(|(id, secret)| {
+        totp::matching_step(&secret, &req.code, now()).map(|step| (id, step))
+    });
+    let Some((id, step)) = matched else {
+        sqlx::query(
+            "INSERT INTO auth_attempts (kind, username, ip) VALUES ('totp_failed', $1, $2)",
+        )
+        .bind(&username)
+        .bind(&ip)
+        .execute(&s.pool)
+        .await?;
+        return Err(wrong_code());
+    };
+    // só passa se o intervalo é mais novo que o último aceito: o mesmo código não entra duas vezes
+    let fresh: Option<i64> = sqlx::query_scalar(concat!(
+        "UPDATE accounts SET totp_last_step = $2, last_login_at = now()",
+        " WHERE id = $1 AND (totp_last_step IS NULL OR totp_last_step < $2) RETURNING id"
+    ))
+    .bind(id)
+    .bind(step as i64)
+    .fetch_optional(&s.pool)
+    .await?;
+    if fresh.is_none() {
+        return Err(ApiError(
+            StatusCode::BAD_REQUEST,
+            "esse código já foi usado: espere o próximo aparecer no app".into(),
+        ));
+    }
+    start_session(&s, id, &username).await
 }
 
 // ---------- progresso ----------
@@ -433,6 +681,23 @@ mod tests {
             "<a>@b.com",
         ] {
             assert_eq!(normalize_email(bad), None, "{bad}");
+        }
+    }
+
+    #[test]
+    fn nomes_de_usuario() {
+        assert_eq!(normalize_username("  Tenno_01 "), Some("tenno_01".into()));
+        assert_eq!(normalize_username("a.b-c"), Some("a.b-c".into()));
+        for bad in [
+            "",
+            "ab",
+            "_tenno",
+            "tenno lotus",
+            "ténno",
+            &"a".repeat(25),
+            "a@b",
+        ] {
+            assert_eq!(normalize_username(bad), None, "{bad}");
         }
     }
 

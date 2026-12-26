@@ -1,6 +1,7 @@
 /**
- * Conta do Tennos Path (nunca a conta Warframe): entra por link mágico no e-mail e mantém o
- * progresso igual em todos os dispositivos. Sem conta, nada muda: fica tudo no navegador.
+ * Conta do Tennos Path (nunca a conta Warframe): entra com o código de um app autenticador
+ * (ou por link no e-mail, quando ligado no servidor) e mantém o progresso igual em todos os
+ * dispositivos. Sem conta, nada muda: fica tudo no navegador.
  *
  * Sincronização: o servidor guarda o mesmo JSON do `localStorage` com uma `revision`.
  * - Sem mudança local desde a última sincronização, o que vem do servidor substitui o local
@@ -18,11 +19,16 @@ export type SyncState = 'idle' | 'saving' | 'saved' | 'offline' | 'error'
 export type AccountState =
   | { status: 'loading' }
   | { status: 'anon' }
-  | { status: 'signed'; email: string; sync: SyncState }
+  /** `name`: o nome de usuário, ou o e-mail de quem entrou pelo link. */
+  | { status: 'signed'; name: string; sync: SyncState }
+
+export type LoginMethods = { email: boolean; totp: boolean }
+/** O que o app autenticador precisa para gerar os códigos. */
+export type TotpSetup = { username: string; secret: string; uri: string; qr: string }
 
 /** Revisão e marcações da última sincronização deste navegador. */
 export const SYNC_KEY = 'tennospath:sync:v1'
-type Synced = { email: string; revision: number; key: string }
+type Synced = { name: string; revision: number; key: string }
 
 type Remote = { data: unknown; revision: number }
 
@@ -48,10 +54,10 @@ function setSync(sync: SyncState) {
   if (state.status === 'signed' && state.sync !== sync) set({ ...state, sync })
 }
 
-function readSynced(email: string): Synced | null {
+function readSynced(name: string): Synced | null {
   try {
     const s = JSON.parse(localStorage.getItem(SYNC_KEY) ?? 'null') as Synced | null
-    return s && s.email === email && typeof s.revision === 'number' && typeof s.key === 'string' ? s : null
+    return s && s.name === name && typeof s.revision === 'number' && typeof s.key === 'string' ? s : null
   } catch {
     return null
   }
@@ -66,11 +72,11 @@ function writeSynced(s: Synced | null) {
   }
 }
 
-const email = () => (state.status === 'signed' ? state.email : null)
+const signedName = () => (state.status === 'signed' ? state.name : null)
 
 /** Mudou algo aqui que o servidor ainda não tem? */
 function dirty(local: Progress): boolean {
-  const synced = readSynced(email() ?? '')
+  const synced = readSynced(signedName() ?? '')
   return synced ? progressKey(local) !== synced.key : hasProgress(local)
 }
 
@@ -88,12 +94,12 @@ function failed(e: unknown) {
 
 /** Aplica o que o servidor tem e devolve se ainda falta mandar algo. */
 function absorb(remote: Remote): boolean {
-  const me = email()!
+  const me = signedName()!
   if (remote.data === null) return hasProgress(progress.get())
   const theirs = parseProgress(remote.data)
   const local = progress.get()
   const next = dirty(local) ? mergeProgress(local, theirs) : theirs
-  writeSynced({ email: me, revision: remote.revision, key: progressKey(theirs) })
+  writeSynced({ name: me, revision: remote.revision, key: progressKey(theirs) })
   if (progressKey(next) !== progressKey(local)) progress.replace(next)
   return progressKey(next) !== progressKey(theirs)
 }
@@ -123,7 +129,7 @@ async function push() {
   busy = true
   try {
     for (let tries = 0; tries < 5; tries++) {
-      const me = email()!
+      const me = signedName()!
       const sent = progress.get()
       const revision = readSynced(me)?.revision ?? 0
       setSync('saving')
@@ -132,7 +138,7 @@ async function push() {
           method: 'PUT',
           body: JSON.stringify({ data: sent, revision }),
         })
-        writeSynced({ email: me, revision: res.revision, key: progressKey(sent) })
+        writeSynced({ name: me, revision: res.revision, key: progressKey(sent) })
         break
       } catch (e) {
         // outro dispositivo salvou antes: junta com o dele e tenta de novo
@@ -164,10 +170,10 @@ function start() {
   if (!listening) listen()
   if (state.status !== 'loading' || checking) return
   checking = true
-  request<{ email: string }>('/auth/me')
+  request<{ name: string }>('/auth/me')
     .then(
-      ({ email }) => {
-        set({ status: 'signed', email, sync: 'idle' })
+      ({ name }) => {
+        set({ status: 'signed', name, sync: 'idle' })
         void pull()
       },
       () => set({ status: 'anon' }),
@@ -199,18 +205,44 @@ export function useAccount(): AccountState {
   return useSyncExternalStore(subscribe, () => state)
 }
 
+/** Entrou (por qualquer meio): junta o progresso daqui com o da conta. */
+async function entered(name: string) {
+  set({ status: 'signed', name, sync: 'idle' })
+  await pull()
+  return name
+}
+
 export const account = {
   start,
   get: () => state,
+  /** Como dá para entrar agora (o e-mail pode estar desligado no servidor). */
+  methods: () => request<LoginMethods>('/auth/methods'),
+  /** Confere se o nome está livre e gera o QR code para o app autenticador. */
+  totpSetup: (username: string) =>
+    request<TotpSetup>('/auth/totp/setup', { method: 'POST', body: JSON.stringify({ username }) }),
+  /** Cria a conta com o primeiro código do app e entra. */
+  async totpRegister(username: string, secret: string, code: string) {
+    const { name } = await request<{ name: string }>('/auth/totp/register', {
+      method: 'POST',
+      body: JSON.stringify({ username, secret, code }),
+    })
+    return entered(name)
+  },
+  /** Entra com o nome de usuário e o código que o app mostra agora. */
+  async totpLogin(username: string, code: string) {
+    const { name } = await request<{ name: string }>('/auth/totp/login', {
+      method: 'POST',
+      body: JSON.stringify({ username, code }),
+    })
+    return entered(name)
+  },
   /** Manda o link para o e-mail. */
   requestLink: (to: string) =>
     request<void>('/auth/login', { method: 'POST', body: JSON.stringify({ email: to, lang: getLang() }) }),
   /** Troca o token do link pela sessão e junta o progresso daqui com o da conta. */
   async verify(token: string) {
-    const { email } = await request<{ email: string }>('/auth/verify', { method: 'POST', body: JSON.stringify({ token }) })
-    set({ status: 'signed', email, sync: 'idle' })
-    await pull()
-    return email
+    const { name } = await request<{ name: string }>('/auth/verify', { method: 'POST', body: JSON.stringify({ token }) })
+    return entered(name)
   },
   /** Sai só deste navegador. O progresso continua aqui. */
   async signOut() {

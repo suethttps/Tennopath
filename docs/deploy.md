@@ -63,11 +63,16 @@ over stdin so the password never shows up on a command line. The back reads that
 | Variable | `SMTP_TLS` | `starttls` (or port `465` with `tls`) |
 | Variable | `SMTP_USER` | `tbc76arvsm@tennopath.customshop.com.br` |
 | Variable | `MAIL_FROM` | `Tennos Path <noreply@tennopath.customshop.com.br>` |
+| Variable | `AUTH_EMAIL` | `on` to offer the email link; empty or `off`, only the authenticator app |
 | Secret | `SMTP_PASSWORD` | the SMTP account's password |
 
 See [environment-variables.md](environment-variables.md). Changing them takes effect
 on the next deploy. Until they are set, the site works but asking for the link answers
 `502`.
+
+Gmail rejects mail from a domain without SPF or DKIM (`550 5.7.26`). Leave `AUTH_EMAIL`
+off until the sending domain has both in DNS: an SPF `TXT` with the SMTP server's IP and
+the DKIM key the SMTP panel generates, plus a DMARC record.
 
 ## Setting up a server (once)
 

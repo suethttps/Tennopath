@@ -42,8 +42,9 @@ straight from the database: each service owns its data.
 
 The **back** reads the catalog (warframes, weapons, mods and drops) from data_warframe
 over HTTP and serves it to the front. It also holds the optional **accounts** in the
-Postgres `app` schema: signing in by an emailed magic link (Mailpit in development) and
-keeping the player's progress the same on every device.
+Postgres `app` schema: signing in with an authenticator app code (or an emailed magic
+link, when `AUTH_EMAIL=on`; Mailpit in development) and keeping the player's progress
+the same on every device.
 
 Production is described in [deploy.md](deploy.md).
 
@@ -160,10 +161,13 @@ Each project takes care of its own artifacts. A new service in `api/` must bring
   goes to the server.
 - **Optional account:** `src/lib/account.ts` follows the session and syncs progress with
   the back. The account is never the Warframe one, and the sign-in dialog says so.
-  - **Sign in:** *Sign in* at the top asks for an email, and the link leads to `/login`
-    (`src/pages/Login.tsx`). That page only signs in on a click, because email scanners
-    open links on their own and would use up the token. It also removes the token from
-    the address.
+  - **Sign in:** *Sign in* at the top opens two tabs. *Create account* picks a username,
+    shows the QR code (and the key, to type in) for the authenticator app, and creates
+    the account with the first 6-digit code. *Sign in* takes the username and the code
+    the app shows. When the back reports email as on (`/api/auth/methods`), the dialog
+    also offers the email link, which leads to `/login` (`src/pages/Login.tsx`). That
+    page only signs in on a click, because email scanners open links on their own and
+    would use up the token. It also removes the token from the address.
   - **Sync:** the server keeps the same JSON as `localStorage`, with a `revision`. With no
     local change since the last sync (`tennospath:sync:v1`), the server's copy replaces
     the local one, so unmarking on one device unmarks on the others. With local changes
@@ -172,8 +176,8 @@ Each project takes care of its own artifacts. A new service in `api/` must bring
     MR stay. Changes are saved one second later. If another device saved first, the back
     answers `409` with its copy, and the site joins them and tries again.
   - **Privacy:** `/privacy` lists what is stored and how to delete it. *Account → Delete
-    account* deletes the email, the stored progress and every session. What is in the
-    browser stays.
+    account* deletes the username or email, the app key, the stored progress and every
+    session. What is in the browser stays.
 - **Official wiki:** `src/lib/wiki.ts` builds the
   `https://wiki.warframe.com/w/<English_name>` link, and relics go to the page without
   "Relic" (`Lith_V20`). For that, the back returns the `name_en` of each item and mod.
@@ -209,7 +213,18 @@ Each project takes care of its own artifacts. A new service in `api/` must bring
   beginner, PvP or riven versions.
 - `src/routes.rs`: the routes, all under the `/api` prefix. The old editor's `builds`
   table is dropped by the `0002_remove_builds.sql` migration.
-- `src/account.rs`: accounts, sessions and the saved progress (`0003_accounts.sql`).
+- `src/account.rs`: accounts, sessions and the saved progress (`0003_accounts.sql`,
+  `0004_totp.sql`).
+  - **Authenticator app (TOTP):** `src/totp.rs` follows RFC 6238 (HMAC-SHA1, 6 digits,
+    30 seconds, one step of clock drift either way), the format every authenticator app
+    reads. The setup route generates a random 20-byte secret and the QR code (SVG) but
+    stores nothing; the account is only created when the first code for that secret
+    checks out. The last accepted step is stored, so a code never works twice, not even
+    on another device. Limits: 5 wrong codes per username every 15 minutes, 20 per IP
+    every hour, and 5 new accounts per IP every hour (`auth_attempts`, cleaned after a
+    day). The secret has to stay readable in the database, since the server computes
+    the same code; there is no password to recover, so losing the phone and the key
+    means losing the account (the progress stays in the browser).
   - **Magic link:** a random 32-byte token, valid once for 15 minutes. The database only
     keeps its SHA-256 hash, and the same goes for sessions.
   - **Session:** an `HttpOnly`, `SameSite=Lax` cookie (`tp_session`, `Path=/api`), `Secure`
@@ -233,9 +248,13 @@ Each project takes care of its own artifacts. A new service in `api/` must bring
 | GET | `/api/drops?for=<unique_name>` | Where the item (with its parts) or the mod drops, from the official table |
 | GET | `/api/drops?name=<name>` | Where something drops, by its English name, such as a relic |
 | GET | `/api/mastery` | The items that give mastery, with parts, update and regions, and the star chart missions (`nodes`) |
-| POST | `/api/auth/login` | `{email, lang}`: emails the sign-in link (`204`; `429` too many requests; `502` SMTP down) |
-| POST | `/api/auth/verify` | `{token}`: exchanges the link's token for the session cookie, returns `{email}` |
-| GET | `/api/auth/me` | `{email}` of the session, or `401` |
+| GET | `/api/auth/methods` | `{email, totp}`: which ways to sign in are on |
+| POST | `/api/auth/totp/setup` | `{username}`: checks the name is free and returns `{username, secret, uri, qr}` (`409` taken) |
+| POST | `/api/auth/totp/register` | `{username, secret, code}`: creates the account if the code matches, and signs in (`{name}` + cookie) |
+| POST | `/api/auth/totp/login` | `{username, code}`: signs in (`{name}` + cookie; `400` wrong or reused code; `429` too many wrong codes) |
+| POST | `/api/auth/login` | `{email, lang}`: emails the sign-in link (`204`; `429` too many requests; `502` SMTP down; `404` with `AUTH_EMAIL=off`) |
+| POST | `/api/auth/verify` | `{token}`: exchanges the link's token for the session cookie, returns `{name}` |
+| GET | `/api/auth/me` | `{name}` of the session (username or email), or `401` |
 | POST | `/api/auth/logout` | Ends this session |
 | DELETE | `/api/account` | Deletes the account, its progress and every session |
 | GET | `/api/progress` | `{data, revision}`; nothing saved yet = `{data: null, revision: 0}` |

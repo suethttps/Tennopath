@@ -16,7 +16,7 @@ const make = (over: Partial<Progress> = {}): Progress => ({
 type Db = { data: unknown; revision: number }
 
 /** Servidor falso com revisão, como o back. */
-function server(initial: Db = { data: null, revision: 0 }, me: unknown = { email: 'a@b.com' }) {
+function server(initial: Db = { data: null, revision: 0 }, me: unknown = { name: 'a@b.com' }) {
   const db = { ...initial }
   const puts: Progress[] = []
   const fetch = mockFetch({
@@ -30,7 +30,7 @@ function server(initial: Db = { data: null, revision: 0 }, me: unknown = { email
       puts.push(body.data)
       return { body: { revision: db.revision } }
     },
-    'POST /api/auth/verify': { email: 'a@b.com' },
+    'POST /api/auth/verify': { name: 'a@b.com' },
     'POST /api/auth/logout': () => ({ status: 204 }),
     'DELETE /api/account': () => ({ status: 204 }),
   })
@@ -104,7 +104,7 @@ describe('sincronização da conta', () => {
     expect(progress.get().items).toEqual({ [VOLT]: 'mastered', [BRATON]: 'owned' })
     expect(puts).toHaveLength(1)
     expect(db.revision).toBe(4)
-    expect(JSON.parse(localStorage.getItem(SYNC_KEY)!)).toMatchObject({ email: 'a@b.com', revision: 4 })
+    expect(JSON.parse(localStorage.getItem(SYNC_KEY)!)).toMatchObject({ name: 'a@b.com', revision: 4 })
   })
 
   it('sem mudança local, o servidor manda: desmarcar em outro aparelho desmarca aqui', async () => {
@@ -148,7 +148,7 @@ describe('sincronização da conta', () => {
     progress.setItem(VOLT, 'owned')
     const fetch = vi.spyOn(globalThis, 'fetch')
     fetch.mockImplementation(async (input) =>
-      String(input) === '/api/auth/me' ? Response.json({ email: 'a@b.com' }) : Promise.reject(new TypeError('offline')),
+      String(input) === '/api/auth/me' ? Response.json({ name: 'a@b.com' }) : Promise.reject(new TypeError('offline')),
     )
     account.start()
     await waitFor(() => expect(signedSync()).toBe('offline'))
@@ -171,7 +171,7 @@ describe('sincronização da conta', () => {
     expect(progress.get().items).toEqual({ [VOLT]: 'owned' })
 
     account.reset()
-    mockFetch({ '/api/auth/me': { email: 'a@b.com' }, '/api/progress': () => ({ status: 401, body: { error: 'entre' } }) })
+    mockFetch({ '/api/auth/me': { name: 'a@b.com' }, '/api/progress': () => ({ status: 401, body: { error: 'entre' } }) })
     account.start()
     await waitFor(() => expect(account.get().status).toBe('anon'))
   })

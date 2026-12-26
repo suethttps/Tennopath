@@ -4,7 +4,7 @@ import { LoginDialog } from '../components/Account'
 import { account } from '../lib/account'
 import { t } from '../lib/i18n'
 
-type Step = { at: 'ready' } | { at: 'checking' } | { at: 'done'; email: string } | { at: 'failed' }
+type Step = { at: 'ready' } | { at: 'checking' } | { at: 'done'; name: string } | { at: 'failed' }
 
 /**
  * `/login?token=...`: aonde o link do e-mail leva. Só entra com um clique, porque
@@ -25,7 +25,7 @@ export default function Login() {
   const enter = async () => {
     setStep({ at: 'checking' })
     try {
-      setStep({ at: 'done', email: await account.verify(token) })
+      setStep({ at: 'done', name: await account.verify(token) })
     } catch {
       setStep({ at: 'failed' })
     }
@@ -38,8 +38,8 @@ export default function Login() {
           <h1>{t('Pronto, você entrou', 'You are signed in')}</h1>
           <p>
             {t(
-              `Conectado como ${step.email}. O que estava marcado neste navegador foi juntado com a conta e agora aparece em todos os seus aparelhos.`,
-              `Signed in as ${step.email}. What was marked in this browser was merged into the account and now shows up on all your devices.`,
+              `Conectado como ${step.name}. O que estava marcado neste navegador foi juntado com a conta e agora aparece em todos os seus aparelhos.`,
+              `Signed in as ${step.name}. What was marked in this browser was merged into the account and now shows up on all your devices.`,
             )}
           </p>
           <Link className="btn" to="/arsenal">

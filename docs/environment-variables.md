@@ -77,6 +77,7 @@ The back address the Vite development server forwards `/api/*` requests to.
 | `DATABASE_URL` | **Yes** | — | **Yes** | `src/config.rs` |
 | `DATA_WARFRAME_URL` | No | `http://localhost:8081` | No | `src/config.rs` |
 | `PUBLIC_URL` | In production | `http://localhost:5173` | No | `src/config.rs` |
+| `AUTH_EMAIL` | No | `off` | No | `src/config.rs` |
 | `SMTP_HOST` | In production | `localhost` | No | `src/config.rs` |
 | `SMTP_PORT` | No | `1025` | No | `src/config.rs` |
 | `SMTP_TLS` | In production | `none` | No | `src/config.rs` |
@@ -118,6 +119,15 @@ The site's public address, without a trailing `/`. The sign-in email links to
 `PUBLIC_URL/login?token=...`, and an `https://` address turns on the session cookie's
 `Secure` flag. In development it is the Vite server (`http://localhost:5173`). In
 production the deploy writes `https://<DEPLOY_DOMAIN>` to the server's `.env`.
+
+### `AUTH_EMAIL`
+
+`on` turns on signing in by an emailed link; `off` (the default) leaves only the
+authenticator app. With it off, `/api/auth/login` and `/api/auth/verify` answer `404`
+and the sign-in dialog does not offer email (it asks `/api/auth/methods`). Development
+turns it on in `mise.toml`, since the link goes to Mailpit. In production it comes from
+the `AUTH_EMAIL` variable of the `producao` environment: only turn it on once the sending
+domain passes SPF and DKIM, or Gmail rejects the emails.
 
 ### `SMTP_HOST` / `SMTP_PORT` / `SMTP_TLS` / `SMTP_USER` / `SMTP_PASSWORD`
 

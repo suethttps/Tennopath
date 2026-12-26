@@ -2107,3 +2107,34 @@ button.mod-card:hover {
   margin-top: 26px;
   font-size: 17px;
 }
+.login-tabs {
+  margin-bottom: 16px;
+}
+.totp-steps {
+  margin: 0 0 14px;
+  padding-left: 20px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+.totp-qr {
+  display: block;
+  margin: 0 auto 14px;
+  padding: 10px;
+  background: #fff;
+  border: 1px solid var(--line-strong);
+}
+.totp-key {
+  font-size: 13px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.totp-key code {
+  color: var(--gold);
+  letter-spacing: 0.05em;
+  user-select: all;
+}
+.login-form .totp-code {
+  font-size: 20px;
+  letter-spacing: 0.3em;
+  font-variant-numeric: tabular-nums;
+}

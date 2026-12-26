@@ -30,6 +30,8 @@ pub struct AppState {
     pub mailer: Arc<dyn Mailer>,
     /// Endereço do site, para o link mágico (sem `/` no fim).
     pub public_url: Arc<str>,
+    /// Oferece e aceita o link no e-mail (`AUTH_EMAIL=on`).
+    pub auth_email: bool,
 }
 
 pub fn router(state: AppState) -> Router {
@@ -43,6 +45,10 @@ pub fn router(state: AppState) -> Router {
                 .route("/mods", get(mods))
                 .route("/drops", get(drops))
                 .route("/mastery", get(mastery))
+                .route("/auth/methods", get(account::methods))
+                .route("/auth/totp/setup", post(account::totp_setup))
+                .route("/auth/totp/register", post(account::totp_register))
+                .route("/auth/totp/login", post(account::totp_login))
                 .route("/auth/login", post(account::request_login))
                 .route("/auth/verify", post(account::verify))
                 .route("/auth/me", get(account::me))

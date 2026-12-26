@@ -1,4 +1,5 @@
-//! Contas: link mágico, sessão por cookie e progresso com revisão. Postgres real, e-mail na memória.
+//! Contas: link mágico, app autenticador, sessão por cookie e progresso com revisão.
+//! Postgres real, e-mail na memória.
 
 use std::sync::Arc;
 
@@ -12,6 +13,7 @@ use buildsframe_api::{
     db,
     mail::MemoryMailer,
     routes::{AppState, router},
+    totp,
 };
 use http_body_util::BodyExt;
 use serde_json::{Value, json};
@@ -28,6 +30,15 @@ struct Site {
 }
 
 async fn site(opts: PgConnectOptions, mailer: MemoryMailer, public_url: &str) -> Site {
+    site_with(opts, mailer, public_url, true).await
+}
+
+async fn site_with(
+    opts: PgConnectOptions,
+    mailer: MemoryMailer,
+    public_url: &str,
+    auth_email: bool,
+) -> Site {
     let pool = db::connect_with(opts).await.unwrap();
     let mailer = Arc::new(mailer);
     let app = router(AppState {
@@ -35,6 +46,7 @@ async fn site(opts: PgConnectOptions, mailer: MemoryMailer, public_url: &str) ->
         catalog: Arc::new(Catalog::new("http://127.0.0.1:9")),
         mailer: mailer.clone(),
         public_url: public_url.into(),
+        auth_email,
     });
     Site { app, pool, mailer }
 }
@@ -159,7 +171,7 @@ async fn link_magico_cria_a_conta_e_a_sessao(_: PgPoolOptions, opts: PgConnectOp
     )
     .await;
     assert_eq!(r.status, StatusCode::OK);
-    assert_eq!(r.body["email"], "tenno@exemplo.com");
+    assert_eq!(r.body["name"], "tenno@exemplo.com");
     let set = r.cookie.unwrap();
     assert!(set.contains("HttpOnly") && set.contains("SameSite=Lax") && set.contains("Path=/api"));
     assert!(!set.contains("Secure"), "http em dev: sem Secure");
@@ -167,7 +179,7 @@ async fn link_magico_cria_a_conta_e_a_sessao(_: PgPoolOptions, opts: PgConnectOp
 
     let r = call(&site.app, "GET", "/api/auth/me", Some(cookie), None, None).await;
     assert_eq!(
-        (r.status, r.body["email"].as_str()),
+        (r.status, r.body["name"].as_str()),
         (StatusCode::OK, Some("tenno@exemplo.com"))
     );
 
@@ -524,4 +536,343 @@ async fn sair_e_apagar_a_conta(_: PgPoolOptions, opts: PgConnectOptions) {
             .status,
         StatusCode::OK
     );
+}
+
+// ---------- app autenticador ----------
+
+fn now() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs()
+}
+
+/// O código que o app mostraria `offset` intervalos de 30 s a partir de agora.
+fn code_for(secret: &str, offset: i64) -> String {
+    let secret = totp::from_base32(secret).unwrap();
+    let step = (totp::step_at(now()) as i64 + offset) as u64;
+    format!("{:06}", totp::code(&secret, step))
+}
+
+/// Gera o segredo, cria a conta com o código atual e devolve (segredo, cookie).
+async fn register(site: &Site, username: &str, ip: Option<&str>) -> (String, String) {
+    let r = call(
+        &site.app,
+        "POST",
+        "/api/auth/totp/setup",
+        None,
+        Some(json!({ "username": username })),
+        ip,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let secret = r.body["secret"].as_str().unwrap().to_string();
+    let r = call(
+        &site.app,
+        "POST",
+        "/api/auth/totp/register",
+        None,
+        Some(json!({ "username": username, "secret": secret, "code": code_for(&secret, 0) })),
+        ip,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let cookie = r.cookie.unwrap().split(';').next().unwrap().to_string();
+    (secret, cookie)
+}
+
+async fn totp_login(site: &Site, username: &str, code: &str, ip: Option<&str>) -> Reply {
+    call(
+        &site.app,
+        "POST",
+        "/api/auth/totp/login",
+        None,
+        Some(json!({ "username": username, "code": code })),
+        ip,
+    )
+    .await
+}
+
+#[sqlx::test(migrations = false)]
+async fn autenticador_cria_a_conta_e_entra(_: PgPoolOptions, opts: PgConnectOptions) {
+    let site = site_with(
+        opts,
+        MemoryMailer::default(),
+        "http://localhost:5173",
+        false,
+    )
+    .await;
+    let r = call(&site.app, "GET", "/api/auth/methods", None, None, None).await;
+    assert_eq!(r.body, json!({ "email": false, "totp": true }));
+
+    let r = call(
+        &site.app,
+        "POST",
+        "/api/auth/totp/setup",
+        None,
+        Some(json!({ "username": " Tenno_01 " })),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK);
+    assert_eq!(r.body["username"], "tenno_01");
+    let secret = r.body["secret"].as_str().unwrap().to_string();
+    assert_eq!(
+        totp::from_base32(&secret).unwrap().len(),
+        totp::SECRET_BYTES
+    );
+    assert!(
+        r.body["uri"]
+            .as_str()
+            .unwrap()
+            .starts_with("otpauth://totp/Tennos%20Path:tenno_01?secret=")
+    );
+    assert!(r.body["qr"].as_str().unwrap().contains("<svg"));
+    // só gerar o QR não cria nada
+    let accounts: i64 = sqlx::query_scalar("SELECT count(*) FROM app.accounts")
+        .fetch_one(&site.pool)
+        .await
+        .unwrap();
+    assert_eq!(accounts, 0);
+
+    // código errado não cria a conta
+    let wrong = format!(
+        "{:06}",
+        (code_for(&secret, 0).parse::<u32>().unwrap() + 1) % 1_000_000
+    );
+    let r = call(
+        &site.app,
+        "POST",
+        "/api/auth/totp/register",
+        None,
+        Some(json!({ "username": "tenno_01", "secret": secret, "code": wrong })),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::BAD_REQUEST);
+
+    let r = call(
+        &site.app,
+        "POST",
+        "/api/auth/totp/register",
+        None,
+        Some(json!({ "username": "tenno_01", "secret": secret, "code": code_for(&secret, 0) })),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK);
+    assert_eq!(r.body["name"], "tenno_01");
+    let set = r.cookie.unwrap();
+    assert!(set.contains("HttpOnly") && set.contains("Path=/api"));
+    let cookie = set.split(';').next().unwrap();
+    let r = call(&site.app, "GET", "/api/auth/me", Some(cookie), None, None).await;
+    assert_eq!(r.body["name"], "tenno_01");
+
+    // o nome agora está em uso
+    let r = call(
+        &site.app,
+        "POST",
+        "/api/auth/totp/setup",
+        None,
+        Some(json!({ "username": "TENNO_01" })),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::CONFLICT);
+    let other = totp::base32(&totp::new_secret());
+    let r = call(
+        &site.app,
+        "POST",
+        "/api/auth/totp/register",
+        None,
+        Some(json!({ "username": "tenno_01", "secret": other, "code": code_for(&other, 0) })),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::CONFLICT);
+
+    // o código usado para criar não vale para entrar; o próximo vale, uma vez só
+    let r = totp_login(&site, "tenno_01", &code_for(&secret, 0), None).await;
+    assert_eq!(r.status, StatusCode::BAD_REQUEST);
+    let next = code_for(&secret, 1);
+    let r = totp_login(&site, "Tenno_01", &next, None).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(r.body["name"], "tenno_01");
+    let second = r.cookie.unwrap().split(';').next().unwrap().to_string();
+    let r = totp_login(&site, "tenno_01", &next, None).await;
+    assert_eq!(r.status, StatusCode::BAD_REQUEST);
+
+    // as duas sessões veem o mesmo progresso
+    let r = call(
+        &site.app,
+        "PUT",
+        "/api/progress",
+        Some(cookie),
+        Some(json!({ "data": progress(json!({ "/Lotus/Volt": "mastered" })), "revision": 0 })),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK);
+    let r = call(&site.app, "GET", "/api/progress", Some(&second), None, None).await;
+    assert_eq!(r.body["data"]["items"]["/Lotus/Volt"], "mastered");
+
+    // o segredo inválido é recusado
+    let r = call(
+        &site.app,
+        "POST",
+        "/api/auth/totp/register",
+        None,
+        Some(json!({ "username": "outro", "secret": "ABC", "code": "123456" })),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::BAD_REQUEST);
+}
+
+#[sqlx::test(migrations = false)]
+async fn autenticador_limita_codigos_errados(_: PgPoolOptions, opts: PgConnectOptions) {
+    let site = site_with(
+        opts,
+        MemoryMailer::default(),
+        "http://localhost:5173",
+        false,
+    )
+    .await;
+    let (secret, _) = register(&site, "alvo", None).await;
+    let (other, _) = register(&site, "vizinho", None).await;
+    for _ in 0..5 {
+        let r = totp_login(&site, "alvo", "000000", Some("10.0.0.1")).await;
+        assert_eq!(r.status, StatusCode::BAD_REQUEST);
+    }
+    // bloqueado mesmo com o código certo, de qualquer IP
+    let r = totp_login(&site, "alvo", &code_for(&secret, 1), Some("10.0.0.2")).await;
+    assert_eq!(r.status, StatusCode::TOO_MANY_REQUESTS);
+    // outro usuário continua entrando
+    let r = totp_login(&site, "vizinho", &code_for(&other, 1), Some("10.0.0.2")).await;
+    assert_eq!(r.status, StatusCode::OK);
+
+    // nome que não existe também conta, e o IP inteiro para em 20 erros
+    for i in 0..15 {
+        let r = totp_login(&site, &format!("ninguem{i}"), "000000", Some("10.0.0.1")).await;
+        assert_eq!(r.status, StatusCode::BAD_REQUEST);
+    }
+    let r = totp_login(&site, "vizinho", &code_for(&other, -1), Some("10.0.0.1")).await;
+    assert_eq!(r.status, StatusCode::TOO_MANY_REQUESTS);
+}
+
+#[sqlx::test(migrations = false)]
+async fn autenticador_limita_contas_por_ip(_: PgPoolOptions, opts: PgConnectOptions) {
+    let site = site_with(
+        opts,
+        MemoryMailer::default(),
+        "http://localhost:5173",
+        false,
+    )
+    .await;
+    for i in 0..5 {
+        register(&site, &format!("conta{i}"), Some("10.0.0.9")).await;
+    }
+    let secret = totp::base32(&totp::new_secret());
+    let body = json!({ "username": "conta5", "secret": secret, "code": code_for(&secret, 0) });
+    let r = call(
+        &site.app,
+        "POST",
+        "/api/auth/totp/register",
+        None,
+        Some(body.clone()),
+        Some("10.0.0.9"),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::TOO_MANY_REQUESTS);
+    let r = call(
+        &site.app,
+        "POST",
+        "/api/auth/totp/register",
+        None,
+        Some(body),
+        Some("10.0.0.10"),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK);
+}
+
+#[sqlx::test(migrations = false)]
+async fn email_desligado_nao_manda_link(_: PgPoolOptions, opts: PgConnectOptions) {
+    let site = site_with(
+        opts,
+        MemoryMailer::default(),
+        "http://localhost:5173",
+        false,
+    )
+    .await;
+    let r = call(
+        &site.app,
+        "POST",
+        "/api/auth/login",
+        None,
+        Some(json!({ "email": "a@b.com" })),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+    assert!(site.mailer.sent.lock().unwrap().is_empty());
+    let r = call(
+        &site.app,
+        "POST",
+        "/api/auth/verify",
+        None,
+        Some(json!({ "token": "a".repeat(64) })),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+    let on = site_with_pool(&site, true);
+    let r = call(&on, "GET", "/api/auth/methods", None, None, None).await;
+    assert_eq!(r.body["email"], true);
+}
+
+fn site_with_pool(site: &Site, auth_email: bool) -> Router {
+    router(AppState {
+        pool: site.pool.clone(),
+        catalog: Arc::new(Catalog::new("http://127.0.0.1:9")),
+        mailer: site.mailer.clone(),
+        public_url: "http://localhost:5173".into(),
+        auth_email,
+    })
+}
+
+#[sqlx::test(migrations = false)]
+async fn apagar_conta_do_autenticador(_: PgPoolOptions, opts: PgConnectOptions) {
+    let site = site_with(
+        opts,
+        MemoryMailer::default(),
+        "http://localhost:5173",
+        false,
+    )
+    .await;
+    let (secret, cookie) = register(&site, "some", None).await;
+    totp_login(&site, "some", "000000", None).await;
+    let r = call(
+        &site.app,
+        "DELETE",
+        "/api/account",
+        Some(&cookie),
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT);
+    let r = call(&site.app, "GET", "/api/auth/me", Some(&cookie), None, None).await;
+    assert_eq!(r.status, StatusCode::UNAUTHORIZED);
+    let left: i64 = sqlx::query_scalar(
+        "SELECT (SELECT count(*) FROM app.accounts) + (SELECT count(*) FROM app.auth_attempts)",
+    )
+    .fetch_one(&site.pool)
+    .await
+    .unwrap();
+    assert_eq!(left, 0);
+    // o nome fica livre de novo
+    let r = totp_login(&site, "some", &code_for(&secret, 1), None).await;
+    assert_eq!(r.status, StatusCode::BAD_REQUEST);
+    register(&site, "some", None).await;
 }
