@@ -24,8 +24,8 @@ get each item, using DE's official data.
   is still available at `/about`.
 - **No login needed:** progress is saved in the browser, and the **Save progress** button
   at the top downloads or imports a JSON copy.
-- **Optional account:** signing in with an emailed link (no password, never the Warframe
-  account) keeps the progress the same on every device. `/privacy` says what is stored.
+- **Optional account:** signing in with a username and an authenticator app code (no
+  password, never the Warframe account) keeps the progress the same on every device. `/privacy` says what is stored.
 
 > The technical name `buildsframe` is still used in the database, the Docker project
 > and the Rust packages, so nobody loses their development data.
