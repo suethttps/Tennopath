@@ -6,6 +6,7 @@ import { categoryLabel, classLabel } from '../components/labels'
 import { DamageBars, StatTable } from '../components/StatTable'
 import { StatusButtons } from '../components/StatusButtons'
 import { AsyncView, useAsync } from '../components/ui'
+import { MarketLink } from '../components/MarketLink'
 import { WikiLink } from '../components/WikiLink'
 import { t, useLang } from '../lib/i18n'
 import { displayName } from '../lib/names'
@@ -69,7 +70,10 @@ function ItemHero({ item }: { item: Item }) {
       </div>
       {item.description && <p className="muted">{cleanText(item.description)}</p>}
       <StatusButtons item={{ ...item, parts }} />
-      <WikiLink name={item.name_en} label={t('Ver na wiki oficial', 'View on the official wiki')} className="btn" />
+      <div className="actions item-links">
+        <WikiLink name={item.name_en} label={t('Ver na wiki oficial', 'View on the official wiki')} className="btn" />
+        <MarketLink slug={item.market} name={displayName(item)} label={t('Ver no warframe.market', 'View on warframe.market')} className="btn ghost" />
+      </div>
     </section>
   )
 }

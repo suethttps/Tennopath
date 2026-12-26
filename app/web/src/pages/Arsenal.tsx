@@ -7,6 +7,7 @@ import { GroupButton } from '../components/GroupButton'
 import { ItemDrawer, MasteryCard } from '../components/MasteryCard'
 import { AsyncView, useAsync } from '../components/ui'
 import { t, tr, useLang } from '../lib/i18n'
+import { withoutFounders } from '../lib/founders'
 import { byName, matchesName } from '../lib/names'
 import { formatStat } from '../lib/stats'
 import { rankFromXp } from '../lib/mastery'
@@ -42,8 +43,11 @@ export default function Arsenal() {
   )
 }
 
-function MasteryBoard({ catalog: { items, nodes } }: { catalog: MasteryCatalog }) {
+function MasteryBoard({ catalog: { items: catalogItems, nodes } }: { catalog: MasteryCatalog }) {
   const p = useProgress()
+  const founders = useMemo(() => catalogItems.filter((i) => i.founder).length, [catalogItems])
+  // escondidos, os de Fundador também saem das contas: ninguém consegue mais esses itens
+  const items = useMemo(() => withoutFounders(catalogItems, p.founders, p.items), [catalogItems, p.founders, p.items])
   const lang = useLang()
   const [category, setCategory] = useState('all')
   const [filter, setFilter] = useState<StatusFilter>('todo')
@@ -227,6 +231,26 @@ function MasteryBoard({ catalog: { items, nodes } }: { catalog: MasteryCatalog }
               <option value="xp">{t('XP de maestria', 'Mastery XP')}</option>
             </select>
           </label>
+          {founders > 0 && (
+            <label
+              className="sort founders-toggle"
+              title={t(
+                'Excalibur, Lato e Skana Prime só vieram nos pacotes de Fundador (2012–2013) e não dá mais para conseguir. Escondidos, ficam fora das contas do que falta.',
+                'Excalibur, Lato and Skana Prime only came in the Founders packs (2012–2013) and can no longer be obtained. While hidden, they are left out of what is left.',
+              )}
+            >
+              <input
+                type="checkbox"
+                checked={p.founders}
+                onChange={(e) => {
+                  progress.setFounders(e.target.checked)
+                  setLimit(PAGE)
+                }}
+              />
+              {t('Revelar itens do pacote de Fundador', 'Show Founders pack items')}
+              <span className="num">{founders}</span>
+            </label>
+          )}
           <span className="muted count">{visible.length} {t('itens', 'items')}</span>
         </div>
 

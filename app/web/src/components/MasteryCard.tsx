@@ -6,6 +6,7 @@ import { useProgress, type ItemStatus } from '../lib/progress'
 import { formatStat } from '../lib/stats'
 import type { MasteryItem } from '../types'
 import { Drawer } from './Drawer'
+import { MarketLink, TradeIcon } from './MarketLink'
 import { DropsPanel } from './Drops'
 import { Placeholder } from './Icons'
 import { categoryLabel, classLabel, itemLink } from './labels'
@@ -58,7 +59,10 @@ export function MasteryCard({ item, xp, status, mr, note, onOpen }: Props & { no
       </div>
       {note && <div className="meta note-line">{note}</div>}
       <StatusButtons item={item} />
-      <WikiLink name={item.name_en} />
+      <div className="card-links">
+        <WikiLink name={item.name_en} />
+        <MarketLink slug={item.market} name={displayName(item)} />
+      </div>
     </div>
   )
 }
@@ -90,6 +94,11 @@ export function ItemDrawer({
             <span className={`chip${mr != null && item.mastery_req > mr ? ' warn' : ''}`}>MR {item.mastery_req}</span>
             <span className="chip">{int(xp)} {t('XP de maestria', 'mastery XP')}</span>
             <span className="chip">Rank {item.max_rank ?? (item.category === 'necramech' ? 40 : 30)}</span>
+            {item.market && (
+              <span className="chip trade">
+                <TradeIcon /> {t('Trocável', 'Tradeable')}
+              </span>
+            )}
             {chips.map((c) => (
               <span key={c} className="chip">
                 {c}
@@ -109,6 +118,7 @@ export function ItemDrawer({
           </Link>
         )}
         <WikiLink name={item.name_en} label={t('Abrir na wiki', 'Open on the wiki')} className="btn ghost" />
+        <MarketLink slug={item.market} name={displayName(item)} label={t('Ver no warframe.market', 'View on warframe.market')} className="btn ghost" />
       </div>
     </Drawer>
   )

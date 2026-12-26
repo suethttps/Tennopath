@@ -24,6 +24,8 @@ export type ArsenalItem = {
   weapon_class: string | null
   /** Rank máximo (30; 40 nas Kuva/Tenet...). Define o XP de maestria. */
   max_rank: number | null
+  /** Página no warframe.market; só os trocáveis têm. */
+  market?: string | null
 }
 
 /** Item de `GET /api/mastery`: tudo que dá maestria, não só o que o arsenal lista. */
@@ -39,6 +41,8 @@ export type MasteryItem = Omit<ArsenalItem, 'category'> & {
   regions: string[]
   /** Some part only comes from relics that no longer drop. */
   vaulted?: boolean
+  /** Só vinha nos pacotes de Fundador (2012–2013): não dá mais para conseguir. */
+  founder?: boolean
   /** Empty = not built from parts. Missing = the service has not synced the recipes yet. */
   parts?: ItemPart[] | null
 }
@@ -50,6 +54,8 @@ export type ItemPart = {
   name: string | null
   name_en: string | null
   count: number
+  /** Página no warframe.market; só as partes trocáveis têm. */
+  market?: string | null
 }
 
 export type GameUpdate = { id: string; name: string; number: string; released: string }
@@ -81,6 +87,8 @@ export type Item = {
   image: string | null
   stats: Record<string, unknown>
   abilities: Ability[]
+  /** Página no warframe.market; só os trocáveis têm. */
+  market?: string | null
 }
 
 export type EffectRank = { value: number; duration_s?: number; max_stacks?: number }
@@ -128,6 +136,8 @@ export type Drop = {
   source_chance: number | null
   /** Relíquias: ainda cai em alguma missão? `false` = fora de circulação. */
   relic_available?: boolean | null
+  /** Relíquias: página dela no warframe.market. */
+  market?: string | null
 }
 
 /** Como conseguir, segundo a wiki oficial (só armas sem drop na tabela da DE). Texto em inglês. */
