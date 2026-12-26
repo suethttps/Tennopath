@@ -148,6 +148,7 @@ async fn arsenal(
                 "category": i["category"],
                 "image": i["image"], "mastery_req": i["mastery_req"],
                 "weapon_class": i["stats"]["weapon_class"], "max_rank": i["stats"]["max_rank"],
+                "market": i["market"],
             })
         })
         .collect();
