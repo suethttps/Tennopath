@@ -1,7 +1,7 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 import { ApiError } from '../api'
-import { account, useAccount, type SyncState } from '../lib/account'
+import { account, useAccount, type LoginMethods, type SyncState, type TotpSetup } from '../lib/account'
 import { t } from '../lib/i18n'
 import { ConfirmDialog } from './ConfirmDialog'
 import { Modal } from './Modal'
@@ -45,7 +45,7 @@ export function AccountButton() {
       <button
         className={`chip-btn account-btn${problem ? ' warn' : ''}`}
         aria-haspopup="dialog"
-        title={signed ? `${a.email} · ${syncLabel(a.sync)}` : undefined}
+        title={signed ? `${a.name} · ${syncLabel(a.sync)}` : undefined}
         onClick={() => setOpen(true)}
       >
         {signed ? (
@@ -62,33 +62,27 @@ export function AccountButton() {
   )
 }
 
-/** Pede o link mágico. */
-export function LoginDialog({ onClose }: { onClose: () => void }) {
-  const [email, setEmail] = useState('')
-  const [sending, setSending] = useState(false)
-  const [sentTo, setSentTo] = useState<string | null>(null)
-  const [error, setError] = useState<string | null>(null)
+type View = 'login' | 'create' | 'email'
 
-  const submit = async (e: FormEvent) => {
-    e.preventDefault()
-    setError(null)
-    setSending(true)
-    try {
-      await account.requestLink(email)
-      setSentTo(email.trim())
-    } catch (err) {
-      const status = err instanceof ApiError ? err.status : 0
-      setError(
-        status === 400
-          ? t('Confira o e-mail digitado.', 'Check the email you typed.')
-          : status === 429
-            ? t('Muitos pedidos seguidos. Espere alguns minutos e tente de novo.', 'Too many requests. Wait a few minutes and try again.')
-            : t('Não deu para mandar o e-mail agora. Tente de novo daqui a pouco.', 'Could not send the email right now. Try again in a moment.'),
-      )
-    } finally {
-      setSending(false)
+const status = (err: unknown) => (err instanceof ApiError ? err.status : 0)
+const tryLater = () => t('Não deu certo agora. Tente de novo daqui a pouco.', 'That did not work. Try again in a moment.')
+
+/** Entrar: com o app autenticador e, se o servidor permitir, com link no e-mail. */
+export function LoginDialog({ onClose }: { onClose: () => void }) {
+  const [methods, setMethods] = useState<LoginMethods | null>(null)
+  const [view, setView] = useState<View>('login')
+  const [sentTo, setSentTo] = useState<string | null>(null)
+
+  useEffect(() => {
+    let live = true
+    account.methods().then(
+      (m) => live && setMethods(m),
+      () => live && setMethods({ email: false, totp: true }),
+    )
+    return () => {
+      live = false
     }
-  }
+  }, [])
 
   if (sentTo) {
     return (
@@ -112,41 +106,309 @@ export function LoginDialog({ onClose }: { onClose: () => void }) {
     <Modal title={t('Entrar para sincronizar', 'Sign in to sync')} onClose={onClose}>
       <p>
         {t(
-          'Com uma conta, o que você marca fica igual no computador, no celular e em qualquer navegador. Sem senha: mandamos um link para o seu e-mail. O que já está marcado aqui entra na conta.',
-          'With an account, what you mark stays the same on your computer, phone and any browser. No password: we email you a link. What is already marked here goes into the account.',
+          'Com uma conta, o que você marca fica igual no computador, no celular e em qualquer navegador. Sem senha: você entra com o código de 6 dígitos de um app autenticador no celular (Google Authenticator, Microsoft Authenticator, Aegis, 2FAS…). O que já está marcado aqui entra na conta.',
+          'With an account, what you mark stays the same on your computer, phone and any browser. No password: you sign in with the 6-digit code from an authenticator app on your phone (Google Authenticator, Microsoft Authenticator, Aegis, 2FAS…). What is already marked here goes into the account.',
         )}
       </p>
       <NotWarframeAccount />
-      <form className="login-form" onSubmit={(e) => void submit(e)}>
-        <label className="field">
-          <span>{t('Seu e-mail', 'Your email')}</span>
-          <input
-            type="email"
-            required
-            autoComplete="email"
-            maxLength={254}
-            value={email}
-            data-autofocus
-            onChange={(e) => setEmail(e.target.value)}
-          />
-        </label>
-        <div role="status">{error && <p className="backup-msg error">{error}</p>}</div>
+      {view !== 'email' && (
+        <div className="tabs login-tabs" role="tablist">
+          <button role="tab" className="tab" aria-selected={view === 'login'} onClick={() => setView('login')}>
+            {t('Entrar', 'Sign in')}
+          </button>
+          <button role="tab" className="tab" aria-selected={view === 'create'} onClick={() => setView('create')}>
+            {t('Criar conta', 'Create account')}
+          </button>
+        </div>
+      )}
+      {view === 'login' && <TotpLogin onClose={onClose} />}
+      {view === 'create' && <TotpCreate onClose={onClose} />}
+      {view === 'email' && <EmailLogin onClose={onClose} onSent={setSentTo} onBack={() => setView('login')} />}
+      {methods?.email && view !== 'email' && (
         <p className="fine-print">
-          {t('Guardamos só o e-mail e o seu progresso. ', 'We only keep your email and your progress. ')}
-          <Link to="/privacy" onClick={onClose}>
-            {t('Privacidade', 'Privacy')}
-          </Link>
+          <button className="link" onClick={() => setView('email')}>
+            {t('Prefere entrar com um link no e-mail?', 'Rather sign in with an email link?')}
+          </button>
         </p>
+      )}
+    </Modal>
+  )
+}
+
+function UsernameField({ value, onChange, autoFocus }: { value: string; onChange: (v: string) => void; autoFocus?: boolean }) {
+  return (
+    <label className="field">
+      <span>{t('Nome de usuário', 'Username')}</span>
+      <input
+        required
+        minLength={3}
+        maxLength={24}
+        autoComplete="username"
+        autoCapitalize="none"
+        spellCheck={false}
+        value={value}
+        data-autofocus={autoFocus || undefined}
+        onChange={(e) => onChange(e.target.value)}
+      />
+    </label>
+  )
+}
+
+function CodeField({ value, onChange, autoFocus }: { value: string; onChange: (v: string) => void; autoFocus?: boolean }) {
+  return (
+    <label className="field">
+      <span>{t('Código de 6 dígitos do app', '6-digit code from the app')}</span>
+      <input
+        className="totp-code"
+        required
+        inputMode="numeric"
+        autoComplete="one-time-code"
+        pattern="[0-9]{6}"
+        maxLength={6}
+        value={value}
+        autoFocus={autoFocus}
+        onChange={(e) => onChange(e.target.value.replace(/\D/g, '').slice(0, 6))}
+      />
+    </label>
+  )
+}
+
+function Problem({ error }: { error: string | null }) {
+  return <div role="status">{error && <p className="backup-msg error">{error}</p>}</div>
+}
+
+function PrivacyNote({ onClose, children }: { onClose: () => void; children: string }) {
+  return (
+    <p className="fine-print">
+      {children}{' '}
+      <Link to="/privacy" onClick={onClose}>
+        {t('Privacidade', 'Privacy')}
+      </Link>
+    </p>
+  )
+}
+
+/** Usuário + código que o app mostra agora. */
+function TotpLogin({ onClose }: { onClose: () => void }) {
+  const [username, setUsername] = useState('')
+  const [code, setCode] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault()
+    setError(null)
+    setBusy(true)
+    try {
+      await account.totpLogin(username, code)
+      onClose()
+    } catch (err) {
+      setCode('')
+      setError(
+        status(err) === 400
+          ? t(
+              'Usuário ou código incorreto. Digite o código que aparece agora no app; se acabou de usar um, espere o próximo.',
+              'Wrong username or code. Type the code the app shows now; if you just used one, wait for the next.',
+            )
+          : status(err) === 429
+            ? t('Muitos códigos errados. Espere alguns minutos e tente de novo.', 'Too many wrong codes. Wait a few minutes and try again.')
+            : tryLater(),
+      )
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <form className="login-form" onSubmit={(e) => void submit(e)}>
+      <UsernameField value={username} onChange={setUsername} autoFocus />
+      <CodeField value={code} onChange={setCode} />
+      <Problem error={error} />
+      <PrivacyNote onClose={onClose}>
+        {t('Guardamos só o nome de usuário, a chave do app e o seu progresso.', 'We only keep your username, the app key and your progress.')}
+      </PrivacyNote>
+      <div className="actions">
+        <button type="button" className="btn ghost" onClick={onClose}>
+          {t('Cancelar', 'Cancel')}
+        </button>
+        <button className="btn" disabled={busy}>
+          {busy ? t('Entrando…', 'Signing in…') : t('Entrar', 'Sign in')}
+        </button>
+      </div>
+    </form>
+  )
+}
+
+/** Chave em grupos de 4, mais fácil de digitar no app. */
+const grouped = (secret: string) => secret.match(/.{1,4}/g)?.join(' ') ?? secret
+
+/** Escolhe o nome, escaneia o QR code e confirma com o primeiro código. */
+function TotpCreate({ onClose }: { onClose: () => void }) {
+  const [username, setUsername] = useState('')
+  const [setup, setSetup] = useState<TotpSetup | null>(null)
+  const [code, setCode] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  const taken = () => t('Esse nome já está em uso. Escolha outro.', 'That name is taken. Pick another one.')
+
+  const choose = async (e: FormEvent) => {
+    e.preventDefault()
+    setError(null)
+    setBusy(true)
+    try {
+      setSetup(await account.totpSetup(username))
+    } catch (err) {
+      setError(
+        status(err) === 400
+          ? t(
+              'Use de 3 a 24 letras sem acento, números, _ - ou ., começando com letra ou número.',
+              'Use 3 to 24 letters without accents, digits, _ - or ., starting with a letter or digit.',
+            )
+          : status(err) === 409
+            ? taken()
+            : tryLater(),
+      )
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const confirm = async (e: FormEvent) => {
+    e.preventDefault()
+    if (!setup) return
+    setError(null)
+    setBusy(true)
+    try {
+      await account.totpRegister(setup.username, setup.secret, code)
+      onClose()
+    } catch (err) {
+      setCode('')
+      if (status(err) === 409) {
+        setSetup(null)
+        setError(taken())
+      } else {
+        setError(
+          status(err) === 400
+            ? t(
+                'Código incorreto. Confira se o relógio do celular está no automático e digite o código que aparece agora.',
+                'Wrong code. Check that the phone clock is set automatically and type the code shown now.',
+              )
+            : status(err) === 429
+              ? t('Muitas contas criadas daqui. Espere um pouco e tente de novo.', 'Too many accounts created from here. Wait a bit and try again.')
+              : tryLater(),
+        )
+      }
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  if (!setup) {
+    return (
+      <form className="login-form" onSubmit={(e) => void choose(e)}>
+        <UsernameField value={username} onChange={setUsername} autoFocus />
+        <Problem error={error} />
+        <PrivacyNote onClose={onClose}>
+          {t(
+            'Não use seu nome da Warframe se não quiser. Guardamos só o nome de usuário, a chave do app e o seu progresso.',
+            'You do not have to use your Warframe name. We only keep your username, the app key and your progress.',
+          )}
+        </PrivacyNote>
         <div className="actions">
           <button type="button" className="btn ghost" onClick={onClose}>
             {t('Cancelar', 'Cancel')}
           </button>
-          <button className="btn" disabled={sending}>
-            {sending ? t('Enviando…', 'Sending…') : t('Mandar link', 'Send link')}
+          <button className="btn" disabled={busy}>
+            {busy ? t('Gerando…', 'Generating…') : t('Continuar', 'Continue')}
           </button>
         </div>
       </form>
-    </Modal>
+    )
+  }
+
+  return (
+    <form className="login-form" onSubmit={(e) => void confirm(e)}>
+      <ol className="totp-steps">
+        <li>
+          {t(
+            'No app autenticador, toque em adicionar e escaneie o QR code.',
+            'In your authenticator app, tap add and scan the QR code.',
+          )}
+        </li>
+        <li>{t('Digite aqui o código de 6 dígitos que aparece.', 'Type the 6-digit code it shows here.')}</li>
+      </ol>
+      <img className="totp-qr" width={220} height={220} alt={t('QR code para o app autenticador', 'QR code for the authenticator app')} src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(setup.qr)}`} />
+      <p className="totp-key">
+        {t('Sem câmera? Digite esta chave no app: ', 'No camera? Type this key in the app: ')}
+        <code>{grouped(setup.secret)}</code>{' '}
+        <a className="link" href={setup.uri}>
+          {t('ou abra direto no app deste aparelho', 'or open it in an app on this device')}
+        </a>
+      </p>
+      <p className="account-note">
+        {t(
+          `Conta: ${setup.username}. Guarde essa chave num lugar seguro: com ela você põe o mesmo login em outro celular. Se perder o celular sem ela, a conta não tem como ser recuperada (o progresso continua neste navegador e dá para baixar uma cópia).`,
+          `Account: ${setup.username}. Keep this key somewhere safe: with it you can add the same login to another phone. If you lose your phone without it, the account cannot be recovered (your progress stays in this browser and you can download a copy).`,
+        )}
+      </p>
+      <CodeField value={code} onChange={setCode} autoFocus />
+      <Problem error={error} />
+      <div className="actions">
+        <button type="button" className="btn ghost" onClick={() => setSetup(null)}>
+          {t('Voltar', 'Back')}
+        </button>
+        <button className="btn" disabled={busy}>
+          {busy ? t('Criando…', 'Creating…') : t('Criar conta', 'Create account')}
+        </button>
+      </div>
+    </form>
+  )
+}
+
+/** Pede o link mágico (só quando o servidor tem o e-mail ligado). */
+function EmailLogin({ onClose, onSent, onBack }: { onClose: () => void; onSent: (to: string) => void; onBack: () => void }) {
+  const [email, setEmail] = useState('')
+  const [sending, setSending] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault()
+    setError(null)
+    setSending(true)
+    try {
+      await account.requestLink(email)
+      onSent(email.trim())
+    } catch (err) {
+      setError(
+        status(err) === 400
+          ? t('Confira o e-mail digitado.', 'Check the email you typed.')
+          : status(err) === 429
+            ? t('Muitos pedidos seguidos. Espere alguns minutos e tente de novo.', 'Too many requests. Wait a few minutes and try again.')
+            : t('Não deu para mandar o e-mail agora. Tente de novo daqui a pouco.', 'Could not send the email right now. Try again in a moment.'),
+      )
+      setSending(false)
+    }
+  }
+
+  return (
+    <form className="login-form" onSubmit={(e) => void submit(e)}>
+      <p>{t('Mandamos um link para o seu e-mail; abra-o neste aparelho para entrar.', 'We email you a link; open it on this device to sign in.')}</p>
+      <label className="field">
+        <span>{t('Seu e-mail', 'Your email')}</span>
+        <input type="email" required autoComplete="email" maxLength={254} value={email} autoFocus onChange={(e) => setEmail(e.target.value)} />
+      </label>
+      <Problem error={error} />
+      <PrivacyNote onClose={onClose}>{t('Guardamos só o e-mail e o seu progresso.', 'We only keep your email and your progress.')}</PrivacyNote>
+      <div className="actions">
+        <button type="button" className="btn ghost" onClick={onBack}>
+          {t('Usar o app autenticador', 'Use the authenticator app')}
+        </button>
+        <button className="btn" disabled={sending}>
+          {sending ? t('Enviando…', 'Sending…') : t('Mandar link', 'Send link')}
+        </button>
+      </div>
+    </form>
   )
 }
 
@@ -171,7 +433,7 @@ function AccountDialog({ onClose }: { onClose: () => void }) {
     <Modal title={t('Sua conta', 'Your account')} onClose={onClose}>
       <p>
         {t('Conectado como ', 'Signed in as ')}
-        <strong className="account-email">{a.email}</strong>.{' '}
+        <strong className="account-email">{a.name}</strong>.{' '}
         {t(
           'O que você marca é salvo na conta e aparece em qualquer aparelho onde você entrar.',
           'What you mark is saved to the account and shows up on any device where you sign in.',
@@ -211,8 +473,8 @@ function AccountDialog({ onClose }: { onClose: () => void }) {
         <ConfirmDialog
           title={t('Apagar a conta?', 'Delete your account?')}
           message={t(
-            'Apaga o e-mail e o progresso guardado no servidor, e desconecta todos os aparelhos. O que está marcado neste navegador continua aqui. Não dá para desfazer.',
-            'Deletes your email and the progress stored on the server, and signs out every device. What is marked in this browser stays here. This cannot be undone.',
+            'Apaga a conta e o progresso guardado no servidor, e desconecta todos os aparelhos. O que está marcado neste navegador continua aqui. Não dá para desfazer.',
+            'Deletes the account and the progress stored on the server, and signs out every device. What is marked in this browser stays here. This cannot be undone.',
           )}
           confirmLabel={t('Apagar conta', 'Delete account')}
           onConfirm={() => void run(account.deleteAccount)}

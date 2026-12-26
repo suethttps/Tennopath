@@ -105,7 +105,7 @@ function BackupDialog({ onClose }: { onClose: () => void }) {
         <section className="backup-step">
           <div>
             <h3>{t('Usar em vários aparelhos', 'Use on several devices')}</h3>
-            <p>{t('Entre com seu e-mail para o progresso ficar igual em todos.', 'Sign in with your email to keep your progress the same everywhere.')}</p>
+            <p>{t('Entre na sua conta para o progresso ficar igual em todos.', 'Sign in to keep your progress the same everywhere.')}</p>
           </div>
           <button className="btn ghost" onClick={() => setLogin(true)}>
             {t('Entrar', 'Sign in')}
