@@ -11,7 +11,8 @@ Today it syncs, in English and Portuguese, the **mods** (`ExportUpgrades`), the
 `ExportResources`), the **images** (`ExportManifest`) and the official **drop table**
 (where each item, part or mod drops). The **official WARFRAME Wiki** fills in what DE does
 not publish: how to get the items that are not in the drop table, the update each item came
-out in and the star chart missions.
+out in and the star chart missions. The **warframe.market** item list says which items can
+be traded between players, which DE does not publish either.
 
 ## Sources (official)
 
@@ -22,6 +23,7 @@ out in and the star chart missions.
 | Data files | `https://content.warframe.com/PublicExport/Manifest/<file>!00_<hash>` |
 | Drop table | `https://www.warframe.com/droptables`, which redirects to the current page on a DE CDN |
 | How to get items, release update and star chart (complement) | the official WARFRAME Wiki API, `https://wiki.warframe.com/api.php` |
+| Which items are tradeable, and their page (complement) | the warframe.market public API, `https://api.warframe.market/v2/items` |
 
 The index is a ~0.5 KB file, compressed with LZMA, with one line per export:
 
@@ -37,6 +39,12 @@ The hash changes whenever DE publishes a new version of that file.
 drop in DE's table, the update each item came out in and the star chart missions, which DE
 does not publish. All the other numbers (stats, effects, chances) come from DE. **We do
 not use** warframestat.us, `@wfcd/items` or any other third-party source.
+
+**warframe.market is the other complement, and only for one thing:** whether an item is
+tradeable, and the address of its page there. DE's exports have no tradeable field; the
+only official hint is the ducat value (`primeSellingPrice`), and only on Prime parts. The
+service reads just the item list (no prices or orders). Each entry has a `gameRef`, which
+is DE's own `uniqueName`, so the match does not depend on names.
 
 The wiki text is **CC BY-NC-SA 3.0**, in English. Whoever displays it must credit it with
 the page link and cannot use it commercially. The site shows the credit next to the text.
@@ -123,6 +131,22 @@ on the wiki by their English name. The page of warframes and companions keeps th
   `summary.wiki_error`, and the summary has `wiki_pages` (items with a page) and
   `wiki_fetched` (how many were read again). Without the drop table, these pages are not
   queried, because every item would look like it has no drop.
+
+**warframe.market:** `src/market.rs` downloads the item list (~1.7 MB, `Language: en`) on
+every sync, after the drops.
+1. **Validation:** only entries with a slug in the market's format (`[a-z0-9_]`) and an
+   English name are kept, since the slug goes into a link on the site. A list with fewer than
+   100 items counts as broken.
+2. **Only what changed:** a signature of the list is kept in `export_files`
+   (`warframe_market` export). The same list is not written again.
+3. **Links:** `market_links` maps each DE `uniqueName` to a page, rebuilt on every sync.
+   Items and parts match the `gameRef` directly. Warframe Prime parts are traded as
+   blueprints (`Volt Prime Neuroptics Blueprint`), so the component gets the page of the
+   recipe that builds it (from `ExportRecipes`). Relics come from the drop table by name,
+   so they match the market's English name (`Axi A1 Relic`).
+- **Failures:** a market error **does not break** the sync. It goes to
+  `summary.market_error`, and the previous list keeps working. The summary has
+  `market_items` (rows written, 0 = no change) and `market_links`.
 
 **Parts:** `src/parse/parts.rs` reads the recipe of each item and writes its blueprint and
 components to `item_parts`, and their names to `part_names`.
@@ -314,7 +338,8 @@ searches like this:
   "items": [{
     "section": "relicRewards", "source": "Axi V1 Relic", "detail": "Intact",
     "item": "Volt Prime Neuroptics Blueprint", "rarity": "Uncommon",
-    "chance": 11.0, "source_chance": null, "relic_available": false
+    "chance": 11.0, "source_chance": null, "relic_available": false,
+    "market": "axi_v1_relic"
   }]
 }
 ```
@@ -324,6 +349,12 @@ searches like this:
   table. The final chance is `chance × source_chance / 100`, and the list is sorted by it.
 - **`relic_available`:** for relics, whether it still drops in some mission. `false` means
   it is vaulted.
+- **`founder`** (`GET /mastery`): the item only came in the Founders packs. DE has no field
+  for it; the wiki acquisition text says "Founders package" or "Founder(s) status"
+  (Excalibur, Lato and Skana Prime).
+- **`market`:** for relics, the slug of its warframe.market page; `null` otherwise. Items
+  (`/items`, `/mastery`) and each of their parts also carry `market`, and `null` means
+  not tradeable.
 - **No drop:** items from the Market, the Dojo or vendors come back with `items: []`.
   `wiki` then has the acquisition text from the wiki, when there is one:
 
@@ -365,6 +396,8 @@ created when the service starts.
 | `wiki_releases` | The update each item came out in, according to the wiki |
 | `star_chart_nodes` | Missions and Junctions that give mastery: planet, type, level and XP |
 | `item_regions` | Regions each item that gives mastery comes from |
+| `market_items` | The warframe.market item list: slug, `gameRef` (DE's `uniqueName`) and English name |
+| `market_links` | DE `uniqueName` (item or part) → warframe.market slug, rebuilt on every sync |
 | `sync_runs` | Sync history |
 
 ## Running it
@@ -396,6 +429,9 @@ The binary also accepts the modes directly: `data_warframe serve` (default) or
   - wiki (a fake wiki with the MediaWiki API): only items with no drop, a page with no
     acquisition section, new revision, new extraction, wiki down and no drop table;
   - `GET /mastery`: update from the wiki modules, and region from the drops or the text;
+  - warframe.market (a fake market): items, parts (also through the component's recipe)
+    and relics get the page, an unchanged list is not written again, and a market that is
+    down or answers an almost empty list keeps the previous one;
   - every API route.
 
 The integration tests need Postgres. `mise run tests` starts it first, through the

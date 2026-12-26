@@ -182,6 +182,19 @@ Each project takes care of its own artifacts. A new service in `api/` must bring
   `https://wiki.warframe.com/w/<English_name>` link, and relics go to the page without
   "Relic" (`Lith_V20`). For that, the back returns the `name_en` of each item and mod.
   The link appears on the cards, in the side panel, on the item page and on each relic.
+- **Founders pack:** Excalibur, Lato and Skana Prime only came in the 2012–2013 Founders
+  packs. data_warframe flags them (`founder`), and the Arsenal hides them by default, also
+  from the counts and the XP left, since nobody can get them anymore. *Show Founders pack
+  items* in the toolbar reveals them. The choice is part of the progress (`founders`), so
+  it goes into backups and syncs with the account: whoever has these items keeps mastery
+  others cannot get, on every device. When two copies are joined, revealed wins. A founder
+  item the player already marked always shows and counts.
+- **warframe.market:** tradeable items, parts and relics come with a `market` slug from
+  data_warframe (see [data-warframe.md](data-warframe.md)). `src/components/MarketLink.tsx`
+  shows the trade icon with a "Market ↗" link to `https://warframe.market/items/<slug>`
+  (`src/lib/market.ts` checks the slug's format), next to the wiki link: on the cards, in
+  the side panel (plus a *Tradeable* chip), on each part, on each relic and on the item
+  page. With no slug, nothing shows.
 - **Language:** the EN / PT buttons at the top switch the site's texts and the ones that
   come from DE (names, descriptions, abilities). `src/lib/i18n.ts` keeps the choice in
   `localStorage` (`tennospath:lang`, English by default), and the texts live in the
