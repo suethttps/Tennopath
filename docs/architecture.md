@@ -211,8 +211,47 @@ Each project takes care of its own artifacts. A new service in `api/` must bring
   - **Polarity icons:** DE does not publish them in PublicExport, so the repository
     carries the game's icons downloaded from the official WARFRAME Wiki, in
     `app/web/public/polarities/`. See the `README.md` in that folder.
+- **Phone:** at 760 px and below (`MOBILE` in `src/lib/media.ts`) the site works like an app.
+  - **Tabs:** the top menu becomes a bar at the bottom of the screen (`src/components/TabBar.tsx`):
+    Arsenal, Planets, Regions, Updates and *More*. *More* opens a sheet with the mastery
+    guide, About, Privacy, the language, *Install app* and *Save progress*. The top keeps
+    only the logo and *Sign in*.
+  - **Side lists:** the summary and category column of Arsenal, Planets, Regions and
+    Updates would push the items far down. `src/components/SidePicker.tsx` turns it into a
+    button with the current choice and its progress, which opens the list in a sheet
+    (`Modal` with `variant="sheet"`). Picking a row closes it.
+  - **Back button:** the item panel and the sheets add a history entry while open
+    (`src/lib/backClose.ts`), so Android's back gesture closes them instead of leaving the
+    page. Closing with the X or Esc removes that entry again.
+  - **Layout:** two cards per row, the item panel full screen, filters in a row that
+    scrolls sideways, fields at 16 px (iOS zooms into smaller ones), 44 px touch targets
+    on touch screens, and room for the notch and the gesture bar (`viewport-fit=cover`
+    with `env(safe-area-inset-*)`).
+- **App (PWA):** the site can be installed and opens offline.
+  - **Manifest:** `public/manifest.webmanifest`, with the icons in `public/brand/`.
+  - **Service worker:** `sw.js` is written by hand, with no library. The `pwa` plugin in
+    `vite.config.ts` publishes it as `/sw.js` at build time, with the list of files to
+    keep and a version taken from the build's content. It keeps:
+    - the screens (HTML, JS, CSS, the Latin fonts and `public/`). Pages come from the
+      network, or from the cache when offline or after 3.5 s;
+    - the game data (`/api/mastery`, `/api/items/…`, `/api/drops`, `/api/arsenal`,
+      `/api/mods`), served from the cache at once and refreshed in the background. It
+      goes away with the version that stored it;
+    - DE's item images, up to 1,500, fetched with CORS so they take normal space in the
+      browser's quota.
+    Account, sign-in and progress (`/api/auth/*`, `/api/progress`, `/api/account`) and
+    anything other than GET never go through it. It only runs in the production build.
+  - **Install and update:** `src/lib/pwa.ts` registers it and follows the state, and
+    `src/components/Install.tsx` shows it. *Install app* opens the browser's prompt
+    (`beforeinstallprompt`, on Chrome, Edge and Android). On iPhone and iPad, which have no
+    prompt, it explains Share → Add to Home Screen. On phones a banner offers the
+    install, and once closed it stays closed (`tennospath:install-dismissed`). When a new
+    version has downloaded, *New version of the site → Update* switches to it and reloads.
+    The open app also checks for one every hour.
+  - **nginx:** `/sw.js` and the manifest are served with `no-cache`, so the browser always
+    checks for a new version, and the manifest with its own content type.
 - `vite.config.ts` defines the `/api` → `API_PROXY_TARGET` proxy
-  (default `http://localhost:8080`).
+  (default `http://localhost:8080`) and the `pwa` plugin above.
 
 ### Back end: `api/back`
 

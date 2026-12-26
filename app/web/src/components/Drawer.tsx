@@ -1,4 +1,5 @@
 import { useEffect, type ReactNode } from 'react'
+import { useBackToClose } from '../lib/backClose'
 import { t } from '../lib/i18n'
 
 /** Painel lateral (detalhes de um item ou mod). Fecha com Esc ou no X. */
@@ -8,6 +9,7 @@ export function Drawer({ title, onClose, children }: { title: string; onClose: (
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose])
+  useBackToClose(onClose)
   return (
     <>
       <div className="drawer-backdrop" onClick={onClose} aria-hidden="true" />

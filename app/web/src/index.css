@@ -2192,3 +2192,509 @@ button.mod-card:hover {
   color: var(--dim);
   font-variant-numeric: tabular-nums;
 }
+
+/* ---------- app instalado e celular ---------- */
+
+html {
+  -webkit-tap-highlight-color: transparent;
+}
+/* instalado no iPhone a barra de status fica por cima do site: o entalhe e os cantos não cobrem nada */
+.shell {
+  padding-left: max(clamp(16px, 2.2vw, 40px), env(safe-area-inset-left));
+  padding-right: max(clamp(16px, 2.2vw, 40px), env(safe-area-inset-right));
+  padding-top: env(safe-area-inset-top);
+}
+@media (hover: none) {
+  .item-card:hover {
+    transform: none;
+  }
+}
+
+/* avisos: instalar e versão nova */
+.app-banners {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 34;
+  display: grid;
+  gap: 8px;
+  width: min(400px, calc(100vw - 24px));
+  pointer-events: none;
+}
+.app-banner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 12px 12px 16px;
+  background: var(--bg-2);
+  border: 1px solid var(--line-strong);
+  clip-path: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut));
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+  pointer-events: auto;
+  animation: modal-in 0.2s ease-out;
+}
+.app-banner > span {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.app-banner b {
+  font-family: var(--font-title);
+  font-size: 15px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text);
+}
+.app-banner .btn {
+  white-space: nowrap;
+}
+.banner-close {
+  width: 36px;
+  height: 36px;
+  font-size: 22px;
+  line-height: 1;
+  color: var(--muted);
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+.install-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+.install-steps {
+  margin: 0 0 22px;
+  padding-left: 20px;
+  line-height: 1.9;
+  color: var(--text);
+}
+.install-steps svg {
+  vertical-align: -3px;
+  color: var(--gold);
+}
+
+/* abas de baixo */
+.tab-bar {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 35;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  padding: 2px max(4px, env(safe-area-inset-right)) env(safe-area-inset-bottom) max(4px, env(safe-area-inset-left));
+  background: rgba(8, 11, 18, 0.94);
+  border-top: 1px solid var(--line-strong);
+  backdrop-filter: blur(12px);
+}
+.tab-link {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 3px;
+  min-height: 56px;
+  padding: 6px 2px;
+  font-family: var(--font-title);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+.tab-link span {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tab-link.active {
+  color: var(--gold);
+}
+.tab-link.active::before {
+  content: '';
+  position: absolute;
+  top: -3px;
+  left: 28%;
+  right: 28%;
+  height: 2px;
+  background: var(--gold);
+  box-shadow: 0 0 10px rgba(214, 180, 108, 0.6);
+}
+
+/* lista lateral no celular: botão e folha */
+.side-picker {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px 12px;
+  width: 100%;
+  padding: 12px 16px;
+  font: inherit;
+  text-align: left;
+  color: var(--text);
+  cursor: pointer;
+}
+.side-picker:active {
+  border-color: var(--gold);
+}
+.side-picker-text {
+  display: grid;
+  min-width: 0;
+}
+.side-picker b {
+  overflow: hidden;
+  font-family: var(--font-title);
+  font-size: 17px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.side-picker small {
+  font-size: 12px;
+  color: var(--muted);
+}
+.side-picker svg {
+  color: var(--gold);
+}
+.side-picker .bar {
+  grid-column: 1 / -1;
+  display: block;
+  height: 3px;
+  background: rgba(255, 255, 255, 0.06);
+}
+.side-picker .bar i {
+  display: block;
+  height: 100%;
+  background: var(--gold);
+}
+.modal-backdrop.sheet-backdrop {
+  grid-template-columns: minmax(0, 1fr);
+  place-items: end stretch;
+  padding: 0;
+}
+.modal.sheet {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+  max-height: 88vh;
+  max-height: 88dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 18px 16px calc(20px + env(safe-area-inset-bottom));
+  border-bottom: 0;
+  clip-path: polygon(var(--cut) 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% 100%, 0 100%, 0 var(--cut));
+  animation: sheet-in 0.22s ease-out;
+}
+.modal.sheet:focus {
+  outline: none;
+}
+.sheet-head {
+  position: sticky;
+  top: -18px;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: -18px -16px 12px;
+  padding: 12px 12px 10px 16px;
+  background: var(--bg-2);
+  border-bottom: 1px solid var(--line);
+}
+.sheet-head h2 {
+  margin: 0;
+}
+.sheet-close {
+  flex: 0 0 auto;
+  width: 44px;
+  height: 44px;
+  font-size: 24px;
+  line-height: 1;
+  color: var(--muted);
+  background: none;
+  border: 1px solid var(--line);
+  cursor: pointer;
+}
+@keyframes sheet-in {
+  from {
+    transform: translateY(48px);
+    opacity: 0;
+  }
+}
+.side-sheet .side {
+  position: static;
+}
+/* na folha, o que se escolhe vem primeiro; o resumo e o progresso, depois */
+.side-sheet .groups {
+  order: -1;
+}
+.side-sheet .group-scroll {
+  max-height: none;
+}
+.more-links {
+  display: grid;
+  margin-bottom: 14px;
+}
+.more-links a {
+  padding: 13px 4px;
+  font-family: var(--font-title);
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  border-bottom: 1px solid var(--line);
+}
+.more-links a.active {
+  color: var(--gold);
+}
+.more-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+  color: var(--muted);
+}
+.more-actions {
+  display: grid;
+  gap: 10px;
+}
+.more-actions .btn,
+.more-actions .chip-btn {
+  justify-content: center;
+  width: 100%;
+}
+
+@media (max-width: 760px) {
+  .shell {
+    padding-top: 0;
+    /* a barra de abas não cobre o fim da página */
+    padding-bottom: calc(76px + env(safe-area-inset-bottom));
+  }
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    flex-wrap: nowrap;
+    gap: 12px;
+    height: auto;
+    min-height: 56px;
+    margin: 0 -16px 16px;
+    padding: env(safe-area-inset-top) max(16px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left));
+    background: rgba(6, 8, 13, 0.92);
+    backdrop-filter: blur(12px);
+  }
+  .brand {
+    font-size: 17px;
+    letter-spacing: 0.18em;
+  }
+  .tools {
+    gap: 8px;
+  }
+  .app-banners {
+    right: 12px;
+    left: 12px;
+    bottom: calc(68px + env(safe-area-inset-bottom));
+    width: auto;
+  }
+
+  h1 {
+    font-size: 23px;
+  }
+  .page-head {
+    margin-bottom: 14px;
+  }
+  .page-head p {
+    font-size: 13px;
+    line-height: 1.5;
+  }
+  .kicker {
+    font-size: 11px;
+  }
+
+  .mastery,
+  .workbench {
+    gap: 14px;
+  }
+  /* 1fr ou auto sozinhos crescem com o conteúdo (a linha de filtros) e alargam a página */
+  .mastery,
+  .workbench {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .panel {
+    padding: 14px 16px;
+  }
+  .toolbar {
+    gap: 8px;
+    margin-bottom: 0;
+  }
+  .toolbar .input {
+    max-width: none;
+  }
+  /* os filtros numa linha que rola para o lado */
+  .chips-filter {
+    flex-wrap: nowrap;
+    width: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .chips-filter::-webkit-scrollbar {
+    display: none;
+  }
+  .chips-filter .chip-btn {
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
+  .sort {
+    flex-wrap: wrap;
+  }
+  /* o iPhone dá zoom num campo com letra menor que 16px */
+  .input,
+  .login-form input,
+  select {
+    font-size: 16px;
+  }
+
+  /* dois cartões por linha */
+  .grid-items,
+  .mastery-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .item-card {
+    padding: 10px 8px;
+  }
+  .item-card .name {
+    font-size: 13px;
+  }
+  .item-card .status-buttons {
+    width: 100%;
+  }
+  .item-card .status {
+    flex: 1;
+    min-width: 0;
+    min-height: 40px;
+    padding: 4px;
+    font-size: 11px;
+    letter-spacing: 0.06em;
+  }
+  .card-links a {
+    padding: 8px 4px;
+  }
+
+  .chart-tabs {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    margin-bottom: 14px;
+  }
+  .chart-tabs .tab {
+    padding: 10px 4px;
+    font-size: 12px;
+    letter-spacing: 0.04em;
+    text-align: center;
+  }
+  .node-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* o painel do item vira uma tela */
+  .drawer {
+    width: 100vw;
+    padding: calc(14px + env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) calc(24px + env(safe-area-inset-bottom))
+      max(16px, env(safe-area-inset-left));
+    border-left: 0;
+    animation: sheet-in 0.2s ease-out;
+  }
+  /* preso no topo enquanto o conteúdo rola */
+  .drawer > .drawer-close {
+    position: sticky;
+    top: env(safe-area-inset-top);
+    z-index: 2;
+    display: block;
+    width: 44px;
+    height: 44px;
+    margin: 0 0 -44px auto;
+    background: var(--bg-2);
+  }
+  .drawer-head {
+    grid-template-columns: 96px minmax(0, 1fr);
+    gap: 12px;
+    margin-top: 0;
+  }
+  .drawer-head > div:last-child {
+    padding-right: 40px;
+  }
+  .drawer-head h2 {
+    font-size: 22px;
+  }
+  .drawer .drawer-actions .btn {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+  /* o modo (mapa normal ou Steel Path) já está na aba */
+  .chart-tabs ~ .mastery .group-head h2 {
+    display: none;
+  }
+  .app-banner {
+    gap: 8px;
+    padding: 10px 6px 10px 14px;
+  }
+  .app-banner b {
+    font-size: 14px;
+    line-height: 1.2;
+  }
+  .app-banner > span {
+    font-size: 12px;
+  }
+  .app-banner .btn {
+    padding-inline: 12px;
+  }
+  .item-card .thumb {
+    aspect-ratio: 4 / 3;
+  }
+  .item-art {
+    aspect-ratio: auto;
+    height: 240px;
+    margin: -14px -16px 4px;
+  }
+  .item-name {
+    font-size: 28px;
+  }
+
+  .modal-backdrop {
+    padding: 12px;
+  }
+  .modal {
+    padding: 20px 18px;
+  }
+  .site-footer {
+    margin-top: 32px;
+  }
+}
+
+/* dedo: nada menor que 44px de altura */
+@media (pointer: coarse) {
+  .chip-btn,
+  .btn,
+  .tab,
+  .input,
+  select,
+  .group,
+  .node {
+    min-height: 44px;
+  }
+  .btn {
+    justify-content: center;
+  }
+  .nav-toggle {
+    width: 44px;
+  }
+}

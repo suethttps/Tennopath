@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { api } from '../api'
 import { ConfirmDialog } from '../components/ConfirmDialog'
+import { SidePicker } from '../components/SidePicker'
 import { AsyncView, useAsync } from '../components/ui'
 import { t, tr, useLang } from '../lib/i18n'
 import { progress, useProgress } from '../lib/progress'
@@ -73,6 +74,7 @@ function Chart({ nodes, mode }: { nodes: StarNode[]; mode: ChartMode }) {
     return <div className="panel empty">{t('As missões ainda estão sendo sincronizadas. Tente de novo em alguns minutos.', 'Missions are still syncing. Try again in a few minutes.')}</div>
   }
   const shown = planets.filter((x) => selected === null || x.id === selected)
+  const picked = selected === null ? total : tallyNodes(shown.flatMap((x) => x.nodes), done)
 
   const row = (id: string | null, label: string, list: StarNode[]) => {
     const n = tallyNodes(list, done)
@@ -93,14 +95,21 @@ function Chart({ nodes, mode }: { nodes: StarNode[]; mode: ChartMode }) {
 
   return (
     <div className="mastery">
-      <aside className="side">
-        <nav className="panel groups" aria-label={t('Planetas', 'Planets')}>
-          <ul>
-            {row(null, t('Todos', 'All'), nodes)}
-            {planets.map((x) => row(x.id, planetLabel(x.id), x.nodes))}
-          </ul>
-        </nav>
-      </aside>
+      <SidePicker
+        title={t('Planetas', 'Planets')}
+        current={selected === null ? t('Todos os planetas', 'All planets') : planetLabel(selected)}
+        detail={t(`${picked.done} de ${picked.total} missões`, `${picked.done} of ${picked.total} missions`)}
+        progress={picked.total ? picked.done / picked.total : 0}
+      >
+        <aside className="side">
+          <nav className="panel groups" aria-label={t('Planetas', 'Planets')}>
+            <ul>
+              {row(null, t('Todos', 'All'), nodes)}
+              {planets.map((x) => row(x.id, planetLabel(x.id), x.nodes))}
+            </ul>
+          </nav>
+        </aside>
+      </SidePicker>
       <div className="workbench">
         <section className="panel group-head" aria-label={t('Resumo', 'Summary')}>
           <h2>{mode === 'steel' ? 'Steel Path' : t('Mapa normal', 'Normal star chart')}</h2>

@@ -1,6 +1,8 @@
 import { useMemo, useState } from 'react'
 import { Navigate, useSearchParams } from 'react-router'
 import { api } from '../api'
+import { SidePicker } from '../components/SidePicker'
+import { useMobile } from '../lib/media'
 import { GroupButton, tallyItems } from '../components/GroupButton'
 import { ItemDrawer, MasteryCard } from '../components/MasteryCard'
 import { categoryLabel } from '../components/labels'
@@ -83,6 +85,15 @@ function RegionBoard({ by, catalog: { items, updates } }: { by: By; catalog: Mas
     .sort(byName)
   const left = group.items.filter((i) => p.items[i.unique_name] !== 'mastered')
   const leftXp = left.reduce((n, i) => n + i.mastery_xp, 0)
+  const tally = tallyItems(group.items, p)
+  const mobile = useMobile()
+  const summary =
+    left.length === 0
+      ? t('Tudo mestrado aqui. 🎉', 'Everything here is mastered. 🎉')
+      : t(
+          `Faltam ${left.length} de ${group.items.length} itens · ${int(leftXp)} XP de maestria`,
+          `${left.length} of ${group.items.length} items left · ${int(leftXp)} mastery XP`,
+        )
 
   const row = (g: Group) => (
     <li key={g.id}>
@@ -97,34 +108,37 @@ function RegionBoard({ by, catalog: { items, updates } }: { by: By; catalog: Mas
 
   return (
     <div className="mastery">
-      <aside className="side">
-        <nav className="panel groups" aria-label={by === 'update' ? 'Updates' : t('Regiões', 'Regions')}>
-          <div className="group-scroll">
-            <ul>{row(everything)}</ul>
-            {sections.map((s, n) => (
-              <div key={n}>
-                {s.label && <h3>{s.label}</h3>}
-                <ul>{s.groups.map(row)}</ul>
-              </div>
-            ))}
-          </div>
-        </nav>
-      </aside>
+      <SidePicker
+        title={by === 'update' ? 'Updates' : t('Regiões', 'Regions')}
+        current={group.label}
+        detail={summary}
+        progress={tally.total ? tally.mastered / tally.total : 0}
+      >
+        <aside className="side">
+          <nav className="panel groups" aria-label={by === 'update' ? 'Updates' : t('Regiões', 'Regions')}>
+            <div className="group-scroll">
+              <ul>{row(everything)}</ul>
+              {sections.map((s, n) => (
+                <div key={n}>
+                  {s.label && <h3>{s.label}</h3>}
+                  <ul>{s.groups.map(row)}</ul>
+                </div>
+              ))}
+            </div>
+          </nav>
+        </aside>
+      </SidePicker>
 
       <div className="workbench">
-        <section className="panel group-head" aria-label={t('Resumo', 'Summary')}>
-          <h2>
-            {group.label} {group.hint && <small>{group.hint}</small>}
-          </h2>
-          <p className="muted">
-            {left.length === 0
-              ? t('Tudo mestrado aqui. 🎉', 'Everything here is mastered. 🎉')
-              : t(
-                  `Faltam ${left.length} de ${group.items.length} itens · ${int(leftXp)} XP de maestria`,
-                  `${left.length} of ${group.items.length} items left · ${int(leftXp)} mastery XP`,
-                )}
-          </p>
-        </section>
+        {/* no celular, o botão da lista já diz isso */}
+        {!mobile && (
+          <section className="panel group-head" aria-label={t('Resumo', 'Summary')}>
+            <h2>
+              {group.label} {group.hint && <small>{group.hint}</small>}
+            </h2>
+            <p className="muted">{summary}</p>
+          </section>
+        )}
         <div className="toolbar">
           <div className="chips-filter" role="group" aria-label="Status">
             {STATUS_FILTERS.map((f) => (

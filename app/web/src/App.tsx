@@ -4,11 +4,14 @@ import { AccountButton } from './components/Account'
 import { BackupButton } from './components/Backup'
 import { FeedbackButton } from './components/Feedback'
 import { Logo } from './components/Icons'
+import { InstallBanner, InstallButton, UpdateBanner } from './components/Install'
 import { LangSwitch } from './components/LangSwitch'
 import { Nav } from './components/Nav'
+import { TabBar } from './components/TabBar'
 import { account } from './lib/account'
 import { REPO_URL } from './lib/feedback'
 import { t, useLang } from './lib/i18n'
+import { useMobile } from './lib/media'
 import Arsenal from './pages/Arsenal'
 import ItemPage from './pages/ItemPage'
 import Landing, { Home } from './pages/Landing'
@@ -21,23 +24,32 @@ import Regions from './pages/Regions'
 export default function App() {
   useLang() // trocar o idioma renderiza o app todo de novo
   useEffect(() => account.start(), [])
+  // no celular, o menu vai para as abas de baixo e o resto do topo para o "Mais"
+  const mobile = useMobile()
   return (
-    <div className="shell">
+    <div className={`shell${mobile ? ' mobile' : ''}`}>
       <header className="topbar">
         <NavLink to="/" className="brand" aria-label="Tennos Path">
-          <Logo />
+          <Logo size={mobile ? 24 : 28} />
           <div>
             TENNOS <span>PATH</span>
           </div>
         </NavLink>
-        <Nav />
+        {!mobile && <Nav />}
         <div className="spacer" />
-        <Link className="source" to="/about">
-          {t('Sobre o site', 'About')}
-        </Link>
+        {!mobile && (
+          <Link className="source" to="/about">
+            {t('Sobre o site', 'About')}
+          </Link>
+        )}
         <div className="tools">
-          <LangSwitch />
-          <BackupButton />
+          {!mobile && (
+            <>
+              <InstallButton />
+              <LangSwitch />
+              <BackupButton />
+            </>
+          )}
           <AccountButton />
         </div>
       </header>
@@ -75,6 +87,11 @@ export default function App() {
           </a>
         </div>
       </footer>
+      <div className="app-banners">
+        <UpdateBanner />
+        {mobile && <InstallBanner />}
+      </div>
+      {mobile && <TabBar />}
     </div>
   )
 }

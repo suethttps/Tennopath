@@ -5,6 +5,7 @@ import { ProgressPanel } from '../components/Backup'
 import { MASTERY_CATEGORIES } from '../components/labels'
 import { GroupButton } from '../components/GroupButton'
 import { ItemDrawer, MasteryCard } from '../components/MasteryCard'
+import { SidePicker } from '../components/SidePicker'
 import { AsyncView, useAsync } from '../components/ui'
 import { t, tr, useLang } from '../lib/i18n'
 import { withoutFounders } from '../lib/founders'
@@ -106,9 +107,20 @@ function MasteryBoard({ catalog: { items: catalogItems, nodes } }: { catalog: Ma
   const rank = rankFromXp(xp)
   const mastered = [...totals.byCat.values()].reduce((n, c) => n + c.mastered, 0)
   const owned = [...totals.byCat.values()].reduce((n, c) => n + c.owned, 0)
+  const current = category === 'all' ? t('Todos os itens', 'All items') : tr(MASTERY_CATEGORIES.find((c) => c.id === category)?.label ?? ['', ''])
+  const shown = category === 'all' ? { total: items.length, mastered } : (totals.byCat.get(category) ?? { total: 0, mastered: 0 })
 
   return (
     <div className="mastery">
+      <SidePicker
+        title={t('Resumo e categorias', 'Summary and categories')}
+        current={current}
+        detail={t(
+          `${shown.mastered}/${shown.total} mestrados · ≈ ${rank.label} · ${int(left)} XP faltando`,
+          `${shown.mastered}/${shown.total} mastered · ≈ ${rank.label} · ${int(left)} XP left`,
+        )}
+        progress={shown.total ? shown.mastered / shown.total : 0}
+      >
       <aside className="side">
         <section className="panel summary" aria-label={t('Resumo', 'Summary')}>
           <div className="kicker">{t('Itens mestrados', 'Items mastered')}</div>
@@ -192,6 +204,7 @@ function MasteryBoard({ catalog: { items: catalogItems, nodes } }: { catalog: Ma
         </nav>
         <ProgressPanel />
       </aside>
+      </SidePicker>
 
       <div className="workbench">
         <div className="toolbar">
