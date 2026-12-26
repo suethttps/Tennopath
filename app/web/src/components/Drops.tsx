@@ -4,6 +4,7 @@ import { t, tr, type Text } from '../lib/i18n'
 import { formatStat } from '../lib/stats'
 import type { Drop, WikiAcquisition } from '../types'
 import { AsyncView, useAsync } from './ui'
+import { MarketLink } from './MarketLink'
 import { WikiLink } from './WikiLink'
 
 /** Tipo de fonte, pela seção da tabela oficial. */
@@ -54,6 +55,8 @@ type Relic = {
   name: string
   /** `false` = fora de circulação (não cai em missão). `null` = sem a informação. */
   available: boolean | null
+  /** Página no warframe.market. */
+  market: string | null
   chances: { refinement: string; chance: number }[]
 }
 
@@ -71,7 +74,7 @@ export function groupDrops(drops: Drop[]): Part[] {
     if (d.section === 'relicRewards') {
       let relic = part.relics.find((r) => r.name === d.source)
       if (!relic) {
-        relic = { name: d.source, available: d.relic_available ?? null, chances: [] }
+        relic = { name: d.source, available: d.relic_available ?? null, market: d.market ?? null, chances: [] }
         part.relics.push(relic)
       }
       relic.chances.push({ refinement: d.detail ?? '', chance: d.chance })
@@ -189,7 +192,10 @@ function RelicRow({ relic }: { relic: Relic }) {
           · {relic.chances.map((c) => `${refinementLabel(c.refinement)} ${pct(c.chance)}`).join(' · ')}
         </small>
       </span>
-      <WikiLink name={relic.name} />
+      <span className="links">
+        <WikiLink name={relic.name} />
+        <MarketLink slug={relic.market} name={relic.name} />
+      </span>
       {open && <RelicSources name={relic.name} />}
     </li>
   )

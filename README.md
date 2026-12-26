@@ -19,6 +19,8 @@ get each item, using DE's official data.
   shows what the official wiki says, with credit.
 - **Official wiki:** each item and relic links to its page on the
   [official wiki](https://wiki.warframe.com) for more details.
+- **Trading:** items, parts and relics that players can trade show a trade icon and a link
+  to their page on [warframe.market](https://warframe.market).
 - **Landing page:** introduces the site, with a demo that already saves progress.
   Anyone who has marked something goes straight to the Arsenal (`/arsenal`); the page
   is still available at `/about`.

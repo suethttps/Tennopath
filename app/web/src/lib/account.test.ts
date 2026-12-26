@@ -78,6 +78,10 @@ describe('mergeProgress', () => {
     expect([m.mr, m.updated_at]).toEqual([7, '2026-02-01T00:00:00Z'])
     expect(mergeProgress(make(), make({ mr: 2 })).mr).toBe(2)
     expect(mergeProgress(make({ mr: 2 }), make()).mr).toBe(2)
+    // quem revelou os itens de Fundador em algum aparelho continua vendo
+    expect(m.founders).toBe(false)
+    expect(mergeProgress(make({ founders: true }), make()).founders).toBe(true)
+    expect(mergeProgress(make(), make({ founders: true })).founders).toBe(true)
   })
 
   it('a chave ignora a data e a ordem', () => {

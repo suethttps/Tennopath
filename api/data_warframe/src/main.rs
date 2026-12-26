@@ -6,6 +6,7 @@ use data_warframe::{
     db,
     de::DeClient,
     http::{self, AppState},
+    market::MarketClient,
     sync::{SyncOutcome, Syncer},
     wiki::WikiClient,
 };
@@ -41,10 +42,15 @@ async fn main() -> anyhow::Result<()> {
         .wiki_url
         .as_deref()
         .map(|url| WikiClient::new(url, &config.user_agent));
+    let market = config
+        .market_url
+        .as_deref()
+        .map(|url| MarketClient::new(url, &config.user_agent));
     let syncer = Arc::new(
         Syncer::new(pool.clone(), client, &config.locales)
             .with_drops(config.drops_url.clone())
-            .with_wiki(wiki),
+            .with_wiki(wiki)
+            .with_market(market),
     );
 
     if mode == "sync" {

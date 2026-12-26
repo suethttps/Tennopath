@@ -3,6 +3,7 @@ pub mod config;
 pub mod db;
 pub mod de;
 pub mod http;
+pub mod market;
 pub mod parse;
 pub mod regions;
 pub mod sync;

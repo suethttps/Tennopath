@@ -14,6 +14,7 @@ use sqlx::{PgPool, Postgres, Transaction};
 use crate::{
     db,
     de::{DeClient, DeError, IndexEntry},
+    market::{self, MarketClient},
     parse::{
         drops,
         items::{self, KIND_COMPANION, KIND_WARFRAME, KIND_WEAPON},
@@ -41,6 +42,8 @@ const DROPS: &str = "droptables";
 const WIKI: &str = "wiki_acquisition";
 /// As revisões lidas dos módulos de dados da wiki, também em `export_files`.
 const WIKI_DATA: &str = "wiki_data";
+/// A lista do warframe.market fica registrada em `export_files` com este nome.
+const MARKET: &str = "warframe_market";
 /// O `ExportManifest` não tem idioma; fica registrado com este "locale".
 const NO_LOCALE: &str = "all";
 
@@ -85,6 +88,12 @@ pub struct Summary {
     pub wiki_fetched: usize,
     /// Falha ao consultar a wiki (não interrompe o resto da sincronização).
     pub wiki_error: Option<String>,
+    /// Itens da lista do warframe.market gravados (0 = sem mudança).
+    pub market_items: u64,
+    /// uniqueNames da DE com página no market.
+    pub market_links: u64,
+    /// Falha ao baixar a lista (não interrompe o resto; fica a lista anterior).
+    pub market_error: Option<String>,
     pub mods_removed: u64,
     pub mod_sets: usize,
     pub translations: u64,
@@ -116,6 +125,7 @@ pub struct Syncer {
     locales: Vec<String>,
     drops_url: Option<String>,
     wiki: Option<WikiClient>,
+    market: Option<MarketClient>,
 }
 
 impl Syncer {
@@ -135,6 +145,7 @@ impl Syncer {
             locales: all,
             drops_url: None,
             wiki: None,
+            market: None,
         }
     }
 
@@ -147,6 +158,12 @@ impl Syncer {
     /// Também busca na wiki oficial como conseguir os itens sem drop catalogado.
     pub fn with_wiki(mut self, wiki: Option<WikiClient>) -> Self {
         self.wiki = wiki;
+        self
+    }
+
+    /// Também lê do warframe.market quais itens são trocáveis.
+    pub fn with_market(mut self, market: Option<MarketClient>) -> Self {
+        self.market = market;
         self
     }
 
@@ -278,6 +295,14 @@ impl Syncer {
             summary.drops_error = Some(format!("{e:#}"));
         }
         db::rebuild_vaulted(&self.pool).await?;
+        if let Some(m) = &self.market
+            && let Err(e) = self.sync_market(m, summary).await
+        {
+            tracing::warn!(error = %format!("{e:#}"), "falha ao ler a lista do warframe.market");
+            summary.market_error = Some(format!("{e:#}"));
+        }
+        // as partes e as receitas podem ter mudado mesmo sem lista nova
+        summary.market_links = db::rebuild_market_links(&self.pool).await?;
         if let Some(wiki) = &self.wiki {
             if let Err(e) = self.sync_wiki_data(wiki, summary).await {
                 tracing::warn!(error = %format!("{e:#}"), "falha ao ler os módulos da wiki");
@@ -291,6 +316,29 @@ impl Syncer {
             }
         }
         summary.regions = db::rebuild_regions(&self.pool).await?;
+        Ok(())
+    }
+
+    /// Regrava a lista do warframe.market quando ela muda.
+    async fn sync_market(&self, m: &MarketClient, summary: &mut Summary) -> anyhow::Result<()> {
+        let items = m.items().await?;
+        anyhow::ensure!(
+            items.len() >= market::MIN_ITEMS,
+            "a lista do warframe.market veio com só {} itens",
+            items.len()
+        );
+        let signature = market::signature(&items);
+        if db::export_hash(&self.pool, MARKET, NO_LOCALE)
+            .await?
+            .as_deref()
+            == Some(&*signature)
+        {
+            return Ok(());
+        }
+        let mut tx = self.pool.begin().await?;
+        summary.market_items = db::replace_market(&mut tx, &items).await?;
+        db::save_export_hash(&mut tx, MARKET, NO_LOCALE, &m.items_url(), &signature).await?;
+        tx.commit().await?;
         Ok(())
     }
 

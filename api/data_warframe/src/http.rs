@@ -274,6 +274,8 @@ struct ItemRow {
     image: Option<String>,
     stats: Value,
     abilities: Value,
+    /// Página no warframe.market (`warframe.market/items/<slug>`); `null` = não é trocável.
+    market: Option<String>,
     #[serde(with = "time::serde::rfc3339")]
     updated_at: OffsetDateTime,
     #[serde(with = "time::serde::rfc3339::option")]
@@ -293,6 +295,7 @@ macro_rules! item_select {
                COALESCE(t.description, it.description) AS description, COALESCE(t.passive, it.passive) AS passive,
                it.mastery_req, it.buildable, i.url AS image, it.stats,
                CASE WHEN t.abilities IS NULL OR t.abilities = '[]' THEN it.abilities ELSE t.abilities END AS abilities,
+               (SELECT ml.slug FROM market_links ml WHERE ml.unique_name = it.unique_name) AS market,
                it.updated_at, it.removed_at",
             items_from!()
         )
@@ -423,7 +426,11 @@ struct MasteryRow {
     regions: Vec<String>,
     /// Some part only comes from relics that no longer drop.
     vaulted: bool,
-    /// `[{id, name, name_en, count}]`; no names = the item's own blueprint. Empty = not built
+    /// Página no warframe.market; `null` = não é trocável.
+    market: Option<String>,
+    /// Só vinha nos pacotes de Fundador (2012–2013): não dá mais para conseguir.
+    founder: bool,
+    /// `[{id, name, name_en, count, market}]`; no names = the item's own blueprint. Empty = not built
     /// from parts, `null` = recipes not synced yet.
     parts: Option<Value>,
 }
@@ -436,7 +443,11 @@ async fn list_mastery(
 ) -> ApiResult<Json<Value>> {
     let items: Vec<MasteryRow> = sqlx::query_as(
         "SELECT it.unique_name, COALESCE(t.name, it.name) AS name, it.name AS name_en, it.category,
-           i.url AS image, it.vaulted, it.mastery_req, it.mastery_xp, (it.stats->>'max_rank')::int AS max_rank,
+           i.url AS image, it.vaulted, it.mastery_req,
+           (SELECT ml.slug FROM market_links ml WHERE ml.unique_name = it.unique_name) AS market, it.mastery_xp, (it.stats->>'max_rank')::int AS max_rank,
+           -- a DE não diz; o texto de aquisição da wiki diz (Excalibur, Lato e Skana Prime)
+           EXISTS (SELECT 1 FROM wiki_acquisition w WHERE w.item_unique_name = it.unique_name
+             AND array_to_string(w.paragraphs, ' ') ~ '\\mFounders? (package|status)') AS founder,
            -- as peças modulares vêm da DE como pistolas
            CASE WHEN it.buildable THEN it.stats->>'weapon_class' END AS weapon_class, it.buildable,
            (SELECT r.update_id FROM wiki_releases r
@@ -447,7 +458,8 @@ async fn list_mastery(
              SELECT jsonb_agg(jsonb_build_object(
                'id', ip.part_unique_name, 'count', ip.count,
                'name', CASE WHEN NOT ip.is_blueprint THEN COALESCE(pt.name, nt.name, pi.name, ne.name) END,
-               'name_en', CASE WHEN NOT ip.is_blueprint THEN COALESCE(pi.name, ne.name) END
+               'name_en', CASE WHEN NOT ip.is_blueprint THEN COALESCE(pi.name, ne.name) END,
+               'market', (SELECT ml.slug FROM market_links ml WHERE ml.unique_name = ip.part_unique_name)
              ) ORDER BY ip.position)
              FROM item_parts ip
                LEFT JOIN items pi ON pi.unique_name = ip.part_unique_name
@@ -495,6 +507,8 @@ struct DropRow {
     /// Relíquias: `true` se a relíquia ainda cai em alguma missão (senão está fora
     /// de circulação). `null` nas outras fontes.
     relic_available: Option<bool>,
+    /// Relíquias: página dela no warframe.market (pelo nome). `null` nas outras fontes.
+    market: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -511,7 +525,10 @@ macro_rules! drop_columns {
         "SELECT section, source, detail, item, rarity, chance, source_chance,
            CASE WHEN d.section = 'relicRewards'
              THEN EXISTS (SELECT 1 FROM drops r WHERE r.item_key = lower(d.source) AND r.section <> 'relicRewards')
-           END AS relic_available
+           END AS relic_available,
+           CASE WHEN d.section = 'relicRewards'
+             THEN (SELECT m.slug FROM market_items m WHERE lower(m.name_en) = lower(d.source) ORDER BY m.slug LIMIT 1)
+           END AS market
          FROM drops d "
     };
 }

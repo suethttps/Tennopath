@@ -22,6 +22,11 @@ export type Progress = {
   steel: Record<string, true>
   /** Rank de cada classe de Intrínseco (1 a 10). Ausente = 0. */
   intrinsics: Record<string, number>
+  /**
+   * Mostrar os itens dos pacotes de Fundador (Excalibur, Lato e Skana Prime). Quem tem esses
+   * itens tem maestria que os outros não conseguem mais: por isso vai junto com a conta.
+   */
+  founders: boolean
   updated_at: string | null
 }
 
@@ -29,7 +34,7 @@ export const STORAGE_KEY = 'tennospath:progress:v1'
 /** Chave de quando o site se chamava BuildsFrame: migrada na primeira leitura. */
 export const LEGACY_STORAGE_KEY = 'buildsframe:progress:v1'
 
-const empty = (): Progress => ({ version: 1, mr: null, items: {}, parts: {}, mods: {}, nodes: {}, steel: {}, intrinsics: {}, updated_at: null })
+const empty = (): Progress => ({ version: 1, mr: null, items: {}, parts: {}, mods: {}, nodes: {}, steel: {}, intrinsics: {}, founders: false, updated_at: null })
 
 /** Warframe → the companion that comes with it, which ranks up and gives mastery on its own. */
 const BUNDLED_PETS: Record<string, string> = {
@@ -91,6 +96,8 @@ export function parseProgress(value: unknown): Progress {
     nodes: parseSet(value.nodes),
     steel: parseSet(value.steel),
     intrinsics: parseRanks(value.intrinsics),
+    // backups de antes da opção não têm o campo: escondido
+    founders: value.founders === true,
     updated_at: typeof value.updated_at === 'string' ? value.updated_at : null,
   }
 }
@@ -99,7 +106,8 @@ const unionSet = (a: Record<string, true>, b: Record<string, true>) => ({ ...a, 
 
 /**
  * Junta dois progressos sem perder nada que foi marcado: mestrado vence ter, partes e
- * conjuntos se unem, o maior rank de Intrínseco e o maior MR ficam.
+ * conjuntos se unem, o maior rank de Intrínseco e o maior MR ficam. Se um dos dois mostra os
+ * itens de Fundador, o resultado também mostra.
  */
 export function mergeProgress(a: Progress, b: Progress): Progress {
   const items: Record<string, ItemStatus> = { ...a.items }
@@ -121,6 +129,7 @@ export function mergeProgress(a: Progress, b: Progress): Progress {
     nodes: unionSet(a.nodes, b.nodes),
     steel: unionSet(a.steel, b.steel),
     intrinsics,
+    founders: a.founders || b.founders,
     updated_at: updated.at(-1) ?? null,
   }
 }
@@ -190,7 +199,8 @@ function subscribe(listener: () => void) {
 
 /** Já marcou alguma coisa (ou informou o MR). */
 export const hasProgress = (p: Progress) =>
-  p.mr !== null || [p.items, p.parts, p.mods, p.nodes, p.steel, p.intrinsics].some((marks) => Object.keys(marks).length > 0)
+  p.mr !== null ||
+  p.founders || [p.items, p.parts, p.mods, p.nodes, p.steel, p.intrinsics].some((marks) => Object.keys(marks).length > 0)
 
 export function useProgress(): Progress {
   return useSyncExternalStore(subscribe, () => current)
@@ -250,6 +260,10 @@ export const progress = {
   },
   setMr(mr: number | null) {
     write({ ...current, mr })
+  },
+  /** Mostrar ou esconder os itens dos pacotes de Fundador. */
+  setFounders(founders: boolean) {
+    write({ ...current, founders })
   },
   /** JSON para baixar como backup. */
   exportJson: () => JSON.stringify(current, null, 2),

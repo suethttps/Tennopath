@@ -621,6 +621,65 @@ pub async fn rebuild_regions(pool: &PgPool) -> sqlx::Result<u64> {
     Ok(written)
 }
 
+/// Troca a lista do warframe.market inteira.
+pub async fn replace_market(
+    tx: &mut Transaction<'_, Postgres>,
+    items: &[crate::market::MarketItem],
+) -> sqlx::Result<u64> {
+    sqlx::query("DELETE FROM market_items")
+        .execute(&mut **tx)
+        .await?;
+    let slugs: Vec<&str> = items.iter().map(|i| i.slug.as_str()).collect();
+    let refs: Vec<Option<&str>> = items.iter().map(|i| i.game_ref.as_deref()).collect();
+    let names: Vec<&str> = items.iter().map(|i| i.name_en.as_str()).collect();
+    let written = sqlx::query(
+        "INSERT INTO market_items (slug, game_ref, name_en)
+         SELECT * FROM UNNEST($1::text[], $2::text[], $3::text[])",
+    )
+    .bind(&slugs)
+    .bind(&refs)
+    .bind(&names)
+    .execute(&mut **tx)
+    .await?
+    .rows_affected();
+    Ok(written)
+}
+
+/// Liga cada uniqueName da DE à página dele no market: direto pelo `gameRef` e, para os
+/// componentes, pelo blueprint que os fabrica (as partes de warframe Prime são trocadas
+/// como blueprint). Com dois candidatos, fica o primeiro slug em ordem alfabética.
+pub async fn rebuild_market_links(pool: &PgPool) -> sqlx::Result<u64> {
+    let mut tx = pool.begin().await?;
+    sqlx::query("DELETE FROM market_links")
+        .execute(&mut *tx)
+        .await?;
+    let direct = sqlx::query(
+        "INSERT INTO market_links (unique_name, slug)
+         SELECT DISTINCT ON (game_ref) game_ref, slug FROM market_items
+         WHERE game_ref IS NOT NULL ORDER BY game_ref, slug",
+    )
+    .execute(&mut *tx)
+    .await?
+    .rows_affected();
+    let by_recipe = sqlx::query(
+        "INSERT INTO market_links (unique_name, slug)
+         SELECT DISTINCT ON (rc->>'resultType') rc->>'resultType', m.slug
+         FROM export_files f
+           JOIN raw_exports r ON r.export = f.export AND r.locale = f.locale AND r.hash = f.hash
+           CROSS JOIN LATERAL jsonb_array_elements(r.payload->'ExportRecipes') rc
+           JOIN market_items m ON m.game_ref = rc->>'uniqueName'
+         WHERE f.export = 'ExportRecipes' AND f.locale = 'en'
+           AND rc->>'resultType' IN (SELECT part_unique_name FROM item_parts WHERE NOT is_blueprint)
+         ORDER BY rc->>'resultType', m.slug
+         ON CONFLICT (unique_name) DO NOTHING",
+    )
+    .execute(&mut *tx)
+    .await?
+    .rows_affected();
+    tx.commit().await?;
+    Ok(direct + by_recipe)
+}
+
 /// Marks the items that cannot be farmed today: some part only comes from vaulted relics.
 /// Drops belong to the item with the longest matching name, as in `GET /drops`.
 pub async fn rebuild_vaulted(pool: &PgPool) -> sqlx::Result<()> {

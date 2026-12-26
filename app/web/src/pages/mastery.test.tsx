@@ -207,10 +207,11 @@ describe('groupDrops', () => {
     const parts = groupDrops(voltPrimeDrops.items)
     expect(parts.map((p) => p.item)).toEqual(['Volt Prime Blueprint', 'Volt Prime Neuroptics Blueprint'])
     expect(parts[1].relics).toEqual([
-      { name: 'Neo N9 Relic', available: true, chances: [{ refinement: 'Intact', chance: 2 }] },
+      { name: 'Neo N9 Relic', available: true, market: null, chances: [{ refinement: 'Intact', chance: 2 }] },
       {
         name: 'Axi V1 Relic',
         available: false,
+        market: null,
         chances: [
           { refinement: 'Intact', chance: 11 },
           { refinement: 'Radiant', chance: 20 },

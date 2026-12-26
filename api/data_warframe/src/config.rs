@@ -18,12 +18,15 @@ pub struct Config {
     pub drops_url: Option<String>,
     /// WARFRAME Wiki oficial, para os itens sem drop catalogado. Vazio = não consulta.
     pub wiki_url: Option<String>,
+    /// API do warframe.market, para saber o que é trocável. Vazio = não consulta.
+    pub market_url: Option<String>,
     pub user_agent: String,
 }
 
 /// Redireciona para a página atual no CDN da DE.
 pub const DEFAULT_DROPS_URL: &str = "https://www.warframe.com/droptables";
 pub const DEFAULT_WIKI_URL: &str = "https://wiki.warframe.com";
+pub const DEFAULT_MARKET_URL: &str = "https://api.warframe.market";
 
 /// Definida e vazia desliga; sem definir, usa o padrão.
 fn optional_url(name: &str, default: &str) -> Option<String> {
@@ -85,6 +88,7 @@ impl Config {
                 .unwrap_or_else(|| "https://content.warframe.com".into()),
             drops_url: optional_url("DATA_WF_DROPS_URL", DEFAULT_DROPS_URL),
             wiki_url: optional_url("DATA_WF_WIKI_URL", DEFAULT_WIKI_URL),
+            market_url: optional_url("DATA_WF_MARKET_URL", DEFAULT_MARKET_URL),
             user_agent: concat!("data-warframe/", env!("CARGO_PKG_VERSION")).into(),
         })
     }

@@ -1,6 +1,8 @@
 import { t } from '../lib/i18n'
 import { countParts, hasPart, partLabel, type WithParts } from '../lib/parts'
+import { displayName } from '../lib/names'
 import { progress, useProgress } from '../lib/progress'
+import { MarketLink } from './MarketLink'
 
 /** One checkbox per part. Checking the last one marks the item as owned. */
 export function PartsChecklist({ item }: { item: WithParts }) {
@@ -23,6 +25,7 @@ export function PartsChecklist({ item }: { item: WithParts }) {
             <span className="node-name">{partLabel(x, item)}</span>
             {x.count > 1 && <span className="num">×{x.count}</span>}
           </label>
+          <MarketLink slug={x.market} name={`${displayName(item)} · ${partLabel(x, item)}`} />
         </li>
       ))}
     </ul>

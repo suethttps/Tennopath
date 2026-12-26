@@ -28,7 +28,7 @@ async fn fake_data_warframe() -> MockServer {
         { "unique_name": "/Lotus/Powersuits/Volt/Volt", "name": "Volt", "category": "warframe",
           "name_en": "Volt", "image": "https://img/volt.png", "mastery_req": 0, "stats": { "health": 270 }, "abilities": [] },
         { "unique_name": "/Lotus/Weapons/Tenno/Rifle/Rifle", "name": "Braton", "name_en": "Braton", "category": "primary",
-          "image": null, "mastery_req": 0, "stats": { "weapon_class": "rifle", "max_rank": 30 }, "abilities": [] }
+          "image": null, "mastery_req": 0, "stats": { "weapon_class": "rifle", "max_rank": 30 }, "abilities": [], "market": "braton" }
     ]});
     let mods = json!({ "items": [
         { "unique_name": "/Lotus/Upgrades/Mods/Rifle/WeaponDamageAmountMod", "name": "Serration",
@@ -110,10 +110,14 @@ async fn arsenal_item_e_colecao_de_mods_vem_do_data_warframe(
     let (status, _) = call(&app, "GET", "/api/items/Lotus/Nao/Existe", None).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
 
-    // arsenal leva o rank máximo (XP de maestria) e o nome em inglês (link da wiki)
+    // arsenal leva o rank máximo (XP de maestria), o nome em inglês (link da wiki) e a
+    // página no warframe.market (só nos trocáveis)
     let (_, primary) = call(&app, "GET", "/api/arsenal?category=primary", None).await;
     assert_eq!(primary[0]["max_rank"], 30);
     assert_eq!(primary[0]["name_en"], "Braton");
+    assert_eq!(primary[0]["market"], "braton");
+    let (_, warframes) = call(&app, "GET", "/api/arsenal?category=warframe", None).await;
+    assert_eq!(warframes[0]["market"], Value::Null);
     let (_, all) = call(&app, "GET", "/api/mods", None).await;
     let names: Vec<&str> = all
         .as_array()

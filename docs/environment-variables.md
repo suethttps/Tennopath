@@ -170,6 +170,7 @@ All of them are read in `src/config.rs`. `RUST_LOG` also applies to it.
 | `DATA_WF_ADMIN_TOKEN` | No (recommended in production) | — | **Yes** |
 | `DATA_WF_DROPS_URL` | No | `https://www.warframe.com/droptables` | No |
 | `DATA_WF_WIKI_URL` | No | `https://wiki.warframe.com` | No |
+| `DATA_WF_MARKET_URL` | No | `https://api.warframe.market` | No |
 | `DE_ORIGIN_URL` | No | `https://origin.warframe.com` | No |
 | `DE_CONTENT_URL` | No | `https://content.warframe.com` | No |
 
@@ -208,6 +209,13 @@ the drop table, the update of each item and the star chart (see
 [data-warframe.md](data-warframe.md)). When set and empty, the service does not query the
 wiki, and the site shows only the generic explanation. The text is CC BY-NC-SA 3.0, which
 means non-commercial: turn it off if the project becomes commercial.
+
+### `DATA_WF_MARKET_URL`
+
+Address of the warframe.market API. Its item list says which items are tradeable and
+gives the address of their page (see [data-warframe.md](data-warframe.md)). When set and
+empty, the service does not query it, and the site shows no market links. Only change it
+in tests.
 
 ### `DATA_WF_ADMIN_TOKEN`
 

@@ -1253,8 +1253,49 @@ button.mod-card:hover {
 .wiki-link:hover {
   color: var(--gold);
 }
-.mastery-card .wiki-link {
+.card-links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 14px;
   margin-top: 8px;
+}
+.market-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-family: var(--font-title);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--buff);
+}
+.market-link:hover {
+  color: var(--gold);
+}
+.btn .trade-icon {
+  margin-right: 6px;
+  vertical-align: -1px;
+}
+.chip.trade {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--buff);
+}
+.item-links {
+  justify-content: flex-start;
+}
+.parts-list li {
+  display: flex;
+  align-items: center;
+}
+.parts-list li .node {
+  flex: 1;
+}
+.parts-list li .market-link {
+  padding: 0 10px;
 }
 
 .mod-list.collection {
@@ -1438,8 +1479,11 @@ button.mod-card:hover {
 .relic > .where {
   grid-column: 2;
 }
-.relic > .wiki-link {
+.relic > .links {
   grid-column: 3;
+  display: inline-flex;
+  gap: 12px;
+  white-space: nowrap;
 }
 .relic.vaulted .tag {
   color: var(--debuff);
@@ -1835,7 +1879,7 @@ button.mod-card:hover {
   min-height: 0;
   object-fit: contain;
 }
-.demo-grid .wiki-link {
+.demo-grid .card-links {
   display: none;
 }
 .demo-grid .status-buttons {
@@ -2136,5 +2180,15 @@ button.mod-card:hover {
 .login-form .totp-code {
   font-size: 20px;
   letter-spacing: 0.3em;
+  font-variant-numeric: tabular-nums;
+}
+.founders-toggle {
+  cursor: pointer;
+}
+.founders-toggle input {
+  accent-color: var(--gold);
+}
+.founders-toggle .num {
+  color: var(--dim);
   font-variant-numeric: tabular-nums;
 }
