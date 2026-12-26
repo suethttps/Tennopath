@@ -24,6 +24,7 @@ async fn main() -> anyhow::Result<()> {
         catalog: Arc::new(Catalog::new(&config.data_warframe_url)),
         mailer: Arc::new(SmtpMailer::new(&config.smtp)?),
         public_url: config.public_url.clone().into(),
+        auth_email: config.auth_email,
     };
     // sem CORS: o site chama a API pela mesma origem (proxy do Vite em dev, nginx em produção),
     // e o cookie da sessão não deve valer para outros sites

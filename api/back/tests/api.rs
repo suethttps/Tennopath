@@ -56,6 +56,7 @@ async fn app(opts: PgConnectOptions, data_url: &str) -> Router {
         catalog: Arc::new(Catalog::new(data_url)),
         mailer: Arc::new(MemoryMailer::default()),
         public_url: "http://localhost:5173".into(),
+        auth_email: false,
     })
 }
 
