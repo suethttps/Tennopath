@@ -1,19 +1,32 @@
 import { useEffect, useId, useRef, type KeyboardEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
+import { useBackToClose } from '../lib/backClose'
+import { t } from '../lib/i18n'
 
-type Props = { title: string; alert?: boolean; onClose: () => void; children: ReactNode }
+type Props = {
+  title: string
+  alert?: boolean
+  /** `sheet`: folha que sobe de baixo, com um X (as listas e o menu "Mais" no celular). */
+  variant?: 'dialog' | 'sheet'
+  onClose: () => void
+  children: ReactNode
+}
 
 /**
  * Janela sobre a página. O foco começa no controle com `data-autofocus` e não sai dela; Esc ou um
  * clique fora fecham. Fica no `body`: dentro de um `.panel`, o recorte a cortaria.
  */
-export function Modal({ title, alert = false, onClose, children }: Props) {
+export function Modal({ title, alert = false, variant = 'dialog', onClose, children }: Props) {
   const id = useId()
   const box = useRef<HTMLDivElement>(null)
+  // as folhas fazem as vezes de uma tela: o voltar as fecha
+  useBackToClose(onClose, variant === 'sheet')
 
   useEffect(() => {
     const before = document.activeElement
-    box.current?.querySelector<HTMLElement>('[data-autofocus]')?.focus()
+    // sem um controle marcado, a própria janela: o Tab e o Esc precisam do foco dentro dela
+    const first = box.current?.querySelector<HTMLElement>('[data-autofocus]') ?? box.current
+    first?.focus()
     // devolve o foco ao botão que abriu
     return () => {
       if (before instanceof HTMLElement) before.focus()
@@ -35,19 +48,30 @@ export function Modal({ title, alert = false, onClose, children }: Props) {
   }
 
   return createPortal(
-    <div className="modal-backdrop" onClick={(e) => {
+    <div className={`modal-backdrop${variant === 'sheet' ? ' sheet-backdrop' : ''}`} onClick={(e) => {
         e.stopPropagation()
         if (e.target === e.currentTarget) onClose()
       }} onKeyDown={onKeyDown}>
       <div
         ref={box}
-        className="modal panel"
+        className={`modal panel${variant === 'sheet' ? ' sheet' : ''}`}
+        tabIndex={-1}
         role={alert ? 'alertdialog' : 'dialog'}
         aria-modal="true"
         aria-labelledby={`${id}-title`}
         aria-describedby={`${id}-body`}
       >
-        <h2 id={`${id}-title`}>{title}</h2>
+        {variant === 'sheet' ? (
+          // título e X presos no topo enquanto a lista rola
+          <div className="sheet-head">
+            <h2 id={`${id}-title`}>{title}</h2>
+            <button className="sheet-close" onClick={onClose} aria-label={t('Fechar', 'Close')}>
+              ×
+            </button>
+          </div>
+        ) : (
+          <h2 id={`${id}-title`}>{title}</h2>
+        )}
         <div id={`${id}-body`}>{children}</div>
       </div>
     </div>,
