@@ -561,11 +561,20 @@ select {
   gap: 20px;
   align-items: start;
 }
+/* a coluna fica presa no topo e rola sozinha quando é mais alta que a tela, então o fim
+   dela aparece sem precisar descer a página inteira */
 .side {
   position: sticky;
   top: 16px;
   display: grid;
+  align-content: start;
   gap: 16px;
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
+  padding-right: 4px;
 }
 .workbench {
   display: grid;
@@ -817,6 +826,9 @@ button.mod-card:hover {
   }
   .side {
     position: static;
+    max-height: none;
+    overflow: visible;
+    padding-right: 0;
   }
 }
 
@@ -1058,9 +1070,7 @@ button.mod-card:hover {
   margin: 16px 0 6px;
 }
 .group-scroll {
-  max-height: 70vh;
   margin-top: 12px;
-  overflow-y: auto;
 }
 .group {
   display: grid;
@@ -1513,6 +1523,11 @@ button.mod-card:hover {
 @media (max-width: 1100px) {
   .mastery {
     grid-template-columns: 1fr;
+  }
+  /* empilhada, a lista longa rola dentro dela para não empurrar os cartões para longe */
+  .group-scroll {
+    max-height: 70vh;
+    overflow-y: auto;
   }
 }
 
@@ -2431,6 +2446,9 @@ html {
 }
 .side-sheet .side {
   position: static;
+  max-height: none;
+  overflow: visible;
+  padding-right: 0;
 }
 /* na folha, o que se escolhe vem primeiro; o resumo e o progresso, depois */
 .side-sheet .groups {
