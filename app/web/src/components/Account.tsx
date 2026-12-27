@@ -338,7 +338,7 @@ function TotpCreate({ onClose }: { onClose: () => void }) {
         </li>
         <li>{t('Digite aqui o código de 6 dígitos que aparece.', 'Type the 6-digit code it shows here.')}</li>
       </ol>
-      <img className="totp-qr" width={220} height={220} alt={t('QR code para o app autenticador', 'QR code for the authenticator app')} src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(setup.qr)}`} />
+      <img className="totp-qr" alt={t('QR code para o app autenticador', 'QR code for the authenticator app')} src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(setup.qr)}`} />
       <p className="totp-key">
         {t('Sem câmera? Digite esta chave no app: ', 'No camera? Type this key in the app: ')}
         <code>{grouped(setup.secret)}</code>{' '}
