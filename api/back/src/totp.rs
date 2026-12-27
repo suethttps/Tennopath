@@ -86,7 +86,9 @@ pub fn matching_step(secret: &[u8], typed: &str, now: u64) -> Option<u64> {
     (current.saturating_sub(DRIFT)..=current + DRIFT).find(|&s| code(secret, s) == typed)
 }
 
-/// Endereço `otpauth://` que o app lê pelo QR code.
+/// Endereço `otpauth://` que o app lê pelo QR code. SHA1, 6 dígitos e 30 s são o padrão do
+/// formato, então ficam de fora: um endereço mais curto vira um QR menos denso, que a câmera
+/// do Google Authenticator lê melhor.
 pub fn uri(issuer: &str, account: &str, secret: &[u8]) -> String {
     let enc = |s: &str| -> String {
         s.bytes()
@@ -99,7 +101,7 @@ pub fn uri(issuer: &str, account: &str, secret: &[u8]) -> String {
             .collect()
     };
     format!(
-        "otpauth://totp/{}:{}?secret={}&issuer={}&algorithm=SHA1&digits={DIGITS}&period={PERIOD}",
+        "otpauth://totp/{}:{}?secret={}&issuer={}",
         enc(issuer),
         enc(account),
         base32(secret),
@@ -107,12 +109,13 @@ pub fn uri(issuer: &str, account: &str, secret: &[u8]) -> String {
     )
 }
 
-/// QR code em SVG, escuro sobre branco (os leitores precisam do contraste).
+/// QR code em SVG, escuro sobre branco (os leitores precisam do contraste), com cada
+/// módulo de 5 px inteiros e a margem de 4 módulos que os leitores esperam.
 pub fn qr_svg(text: &str) -> String {
     QrCode::new(text.as_bytes())
         .expect("o endereço cabe num QR code")
         .render::<svg::Color>()
-        .min_dimensions(220, 220)
+        .module_dimensions(5, 5)
         .dark_color(svg::Color("#000000"))
         .light_color(svg::Color("#ffffff"))
         .build()
@@ -174,7 +177,7 @@ mod tests {
         assert_eq!(
             u,
             "otpauth://totp/Tennos%20Path:tenno_1?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ\
-             &issuer=Tennos%20Path&algorithm=SHA1&digits=6&period=30"
+             &issuer=Tennos%20Path"
         );
         let svg = qr_svg(&u);
         assert!(svg.contains("<svg") && svg.contains("#000000"));
