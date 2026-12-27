@@ -2162,6 +2162,10 @@ button.mod-card:hover {
 }
 .totp-qr {
   display: block;
+  box-sizing: content-box;
+  max-width: calc(100% - 22px);
+  height: auto;
+  image-rendering: pixelated;
   margin: 0 auto 14px;
   padding: 10px;
   background: #fff;
