@@ -10,15 +10,13 @@ describe('progresso no navegador', () => {
     progress.reload()
   })
 
-  it('grava itens, mods e MR no localStorage', () => {
+  it('grava itens e mods no localStorage', () => {
     progress.setItem('/Lotus/Powersuits/Volt/Volt', 'mastered')
     progress.setItem('/Lotus/Weapons/Tenno/Rifle/Rifle', 'owned')
     progress.setMod('/Lotus/Upgrades/Mods/Rifle/WeaponDamageAmountMod', true)
-    progress.setMr(12)
     const s = stored()
     expect(s.items).toEqual({ '/Lotus/Powersuits/Volt/Volt': 'mastered', '/Lotus/Weapons/Tenno/Rifle/Rifle': 'owned' })
     expect(s.mods).toEqual({ '/Lotus/Upgrades/Mods/Rifle/WeaponDamageAmountMod': true })
-    expect(s.mr).toBe(12)
     expect(s.updated_at).toBeTruthy()
 
     progress.setItem('/Lotus/Weapons/Tenno/Rifle/Rifle', null)
@@ -121,11 +119,11 @@ describe('progresso no navegador', () => {
     const spy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
       throw new Error('QuotaExceededError')
     })
-    progress.setMr(3)
+    progress.setIntrinsic('tactical', 3)
     expect(progress.isPersisted()).toBe(false)
-    expect(progress.get().mr).toBe(3)
+    expect(progress.get().intrinsics).toEqual({ tactical: 3 })
     spy.mockRestore()
-    progress.setMr(4)
+    progress.setIntrinsic('tactical', 4)
     expect(progress.isPersisted()).toBe(true)
   })
 

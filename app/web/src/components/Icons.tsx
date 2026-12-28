@@ -12,6 +12,16 @@ export function Logo({ size = 28 }: { size?: number }) {
   )
 }
 
+/** Mastery: rank chevrons inside a badge (own drawing). */
+export function MasteryIcon({ size = 24 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+      <path d="M12 1.8 21 6v12l-9 4.2L3 18V6Z" />
+      <path d="M7.5 11.2 12 7.2l4.5 4M7.5 16.2l4.5-4 4.5 4" />
+    </svg>
+  )
+}
+
 /** Seta entrando na bandeja (baixar) ou saindo dela (`up`, importar). */
 export function TrayIcon({ up = false }: { up?: boolean }) {
   return (

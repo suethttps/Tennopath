@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react'
-import { useSearchParams } from 'react-router'
+import { useEffect, useMemo, useState } from 'react'
+import { useLocation, useSearchParams } from 'react-router'
 import { api } from '../api'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { SidePicker } from '../components/SidePicker'
@@ -206,6 +206,11 @@ function PlanetPanel({ planet, mode, done, pending }: { planet: Planet; mode: Ch
 function Intrinsics() {
   const p = useProgress()
   const n = tallyIntrinsics(p.intrinsics)
+  const { hash, key } = useLocation()
+  // the mastery breakdown links straight to one of the two groups
+  useEffect(() => {
+    if (hash) document.getElementById(hash.slice(1))?.scrollIntoView({ block: 'center' })
+  }, [hash, key])
   return (
     <div className="workbench">
       <section className="panel group-head" aria-label={t('Resumo', 'Summary')}>
@@ -218,7 +223,7 @@ function Intrinsics() {
         </p>
       </section>
       {INTRINSICS.map((g) => (
-        <section key={g.label[1]} className="panel planet" aria-label={tr(g.label)}>
+        <section key={g.id} id={g.id} className="panel planet" aria-label={tr(g.label)}>
           <header>
             <h3>{tr(g.label)}</h3>
           </header>

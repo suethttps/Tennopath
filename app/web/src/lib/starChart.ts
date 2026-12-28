@@ -104,8 +104,9 @@ export function tallyNodes(nodes: StarNode[], done: Record<string, true>): Tally
 export const INTRINSIC_MAX = 10
 export const INTRINSIC_XP = 1500
 
-export const INTRINSICS: { label: Text; classes: { id: string; label: Text }[] }[] = [
+export const INTRINSICS: { id: string; label: Text; classes: { id: string; label: Text }[] }[] = [
   {
+    id: 'railjack',
     label: ['Railjack', 'Railjack'],
     classes: [
       { id: 'tactical', label: ['Tático', 'Tactical'] },
@@ -116,6 +117,7 @@ export const INTRINSICS: { label: Text; classes: { id: string; label: Text }[] }
     ],
   },
   {
+    id: 'drifter',
     label: ['Drifter (Duviri)', 'Drifter (Duviri)'],
     classes: [
       { id: 'combat', label: ['Combate', 'Combat'] },

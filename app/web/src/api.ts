@@ -38,11 +38,17 @@ const q = encodeURIComponent
 /** O back responde em português por padrão. */
 const locale = () => (getLang() === 'en' ? '?locale=en' : '')
 
+/** The page and the mastery line ask for the catalog together: one request serves both. */
+let catalog: Promise<MasteryCatalog> | undefined
+
 export const api = {
   health: () => request<Health>('/health'),
   item: (uniqueName: string) => request<Item>(`/items${uniqueName}${locale()}`),
   /** Tudo que dá maestria, com update e regiões. Sem idioma: a resposta já traz os dois nomes (`name` e `name_en`). */
-  mastery: () => request<MasteryCatalog>('/mastery'),
+  mastery: () =>
+    (catalog ??= request<MasteryCatalog>('/mastery').finally(() => {
+      catalog = undefined
+    })),
   /** Onde cai um warframe, arma (e suas partes) ou mod. */
   drops: (uniqueName: string) => request<Drops>(`/drops?for=${q(uniqueName)}`),
   /** Onde cai algo pelo nome em inglês da tabela (ex.: uma relíquia). */

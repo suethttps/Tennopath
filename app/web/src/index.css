@@ -238,6 +238,48 @@ select {
   color: var(--text);
 }
 
+/* one line with the player's mastery, under the menu */
+.mastery-line {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  width: 100%;
+  min-height: 42px;
+  margin: -14px 0 24px;
+  padding: 0 14px;
+  font: inherit;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--muted);
+  background: var(--panel);
+  border: 1px solid var(--line);
+}
+button.mastery-line {
+  cursor: pointer;
+}
+button.mastery-line:hover {
+  border-color: var(--line-strong);
+}
+.mastery-line b {
+  font-size: 15px;
+  color: var(--gold);
+}
+.mastery-line svg {
+  flex: none;
+  color: var(--gold);
+}
+.mastery-line .bar {
+  flex: 1;
+  height: 4px;
+  background: rgba(255, 255, 255, 0.08);
+}
+.mastery-line .bar i {
+  display: block;
+  height: 100%;
+  background: var(--gold);
+}
+
 /* ---------- blocos ---------- */
 
 .panel {
@@ -840,28 +882,6 @@ button.mod-card:hover {
   gap: 20px;
   align-items: start;
 }
-.summary .big {
-  font-family: var(--font-title);
-  font-size: 54px;
-  font-weight: 700;
-  line-height: 1;
-  color: var(--gold);
-  margin: 4px 0 10px;
-}
-.summary .big small {
-  font-size: 22px;
-  color: var(--dim);
-}
-.summary .xp {
-  display: grid;
-  gap: 2px;
-  margin-bottom: 8px;
-}
-.summary .xp b {
-  font-family: var(--font-title);
-  font-size: 20px;
-}
-.summary .bar,
 .cat-progress .bar {
   position: relative;
   display: flex;
@@ -869,7 +889,6 @@ button.mod-card:hover {
   background: rgba(255, 255, 255, 0.06);
   overflow: hidden;
 }
-.summary .bar i,
 .cat-progress .bar i {
   display: block;
   height: 100%;
@@ -898,21 +917,6 @@ button.mod-card:hover {
   font-variant-numeric: tabular-nums;
   color: var(--muted);
 }
-.mr-input {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  font-family: var(--font-title);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  font-size: 13px;
-}
-.mr-input .input {
-  width: 90px;
-  text-align: center;
-}
-
 .chips-filter {
   display: flex;
   flex-wrap: wrap;
@@ -2442,6 +2446,99 @@ html {
   border: 1px solid var(--line);
   cursor: pointer;
 }
+.modal.wide {
+  width: min(620px, 100%);
+}
+.modal.wide:focus {
+  outline: none;
+}
+.wide .sheet-head {
+  position: static;
+  margin: -24px -26px 16px;
+  padding: 10px 10px 10px 26px;
+}
+.breakdown {
+  display: grid;
+  gap: 16px;
+}
+.breakdown-rank {
+  display: grid;
+  gap: 4px;
+  justify-items: center;
+  font-variant-numeric: tabular-nums;
+}
+.breakdown-rank > b {
+  font-family: var(--font-title);
+  font-size: 22px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.breakdown-rank .bar {
+  width: 100%;
+  height: 6px;
+  background: rgba(255, 255, 255, 0.1);
+}
+.breakdown-rank .bar i {
+  display: block;
+  height: 100%;
+  background: var(--text);
+}
+.breakdown-totals {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin: 0;
+  text-align: center;
+}
+.breakdown-totals dt {
+  font-size: 12px;
+  color: var(--muted);
+}
+.breakdown-totals dd {
+  margin: 0;
+  font-family: var(--font-title);
+  font-size: 24px;
+  font-weight: 700;
+  color: var(--gold);
+}
+.breakdown-totals small {
+  font-size: 16px;
+  color: var(--dim);
+}
+.breakdown-groups {
+  display: grid;
+  gap: 16px;
+}
+@media (min-width: 640px) {
+  .breakdown-groups {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+.breakdown ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.breakdown a {
+  display: flex;
+  gap: 10px;
+  padding: 3px 8px;
+  font-size: 15px;
+  color: var(--gold);
+}
+.breakdown a b {
+  min-width: 72px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+.breakdown a.none,
+.breakdown a.none b {
+  color: var(--dim);
+}
+.breakdown a:hover {
+  background: rgba(214, 180, 108, 0.14);
+}
 @keyframes sheet-in {
   from {
     transform: translateY(48px);
@@ -2704,6 +2801,9 @@ html {
 
 /* dedo: nada menor que 44px de altura */
 @media (pointer: coarse) {
+  .breakdown a {
+    padding-block: 9px;
+  }
   .chip-btn,
   .btn,
   .tab,
@@ -2718,5 +2818,19 @@ html {
   }
   .nav-toggle {
     width: 44px;
+  }
+}
+
+@media (max-width: 760px) {
+  .mastery-line {
+    gap: 10px;
+    justify-content: space-between;
+    margin: 0 0 14px;
+    padding: 0 10px;
+    font-size: 12px;
+  }
+  .mastery-line .bar,
+  .mastery-line .wide-only {
+    display: none;
   }
 }

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Link } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 import { api } from '../api'
 import { ProgressPanel } from '../components/Backup'
 import { MASTERY_CATEGORIES } from '../components/labels'
@@ -7,11 +7,10 @@ import { GroupButton } from '../components/GroupButton'
 import { ItemDrawer, MasteryCard } from '../components/MasteryCard'
 import { SidePicker } from '../components/SidePicker'
 import { AsyncView, useAsync } from '../components/ui'
+import { categoriesOf, playerRank } from '../lib/breakdown'
 import { t, tr, useLang } from '../lib/i18n'
 import { withoutFounders } from '../lib/founders'
 import { byName, matchesName } from '../lib/names'
-import { formatStat } from '../lib/stats'
-import { rankFromXp } from '../lib/mastery'
 import { progress, useProgress } from '../lib/progress'
 import { tallyIntrinsics, tallyNodes } from '../lib/starChart'
 import { STATUS_FILTERS, matchesStatus, type StatusFilter } from '../lib/statusFilter'
@@ -20,7 +19,6 @@ import type { MasteryCatalog, MasteryItem } from '../types'
 type Sort = 'name' | 'mr' | 'xp'
 
 const PAGE = 120
-const int = (n: number) => formatStat(n, 'int')
 
 /** `/arsenal`: tudo que se sobe de rank, o que o jogador tem e o que já mestrou. */
 export default function Arsenal() {
@@ -44,37 +42,34 @@ export default function Arsenal() {
   )
 }
 
-function MasteryBoard({ catalog: { items: catalogItems, nodes } }: { catalog: MasteryCatalog }) {
+function MasteryBoard({ catalog }: { catalog: MasteryCatalog }) {
+  const { items: catalogItems, nodes } = catalog
   const p = useProgress()
   const founders = useMemo(() => catalogItems.filter((i) => i.founder).length, [catalogItems])
   // escondidos, os de Fundador também saem das contas: ninguém consegue mais esses itens
   const items = useMemo(() => withoutFounders(catalogItems, p.founders, p.items), [catalogItems, p.founders, p.items])
   const lang = useLang()
-  const [category, setCategory] = useState('all')
+  // in the address, so the mastery breakdown can link to a category
+  const [params, setParams] = useSearchParams()
+  const param = params.get('c')
+  const categories = useMemo(() => categoriesOf(param), [param])
   const [filter, setFilter] = useState<StatusFilter>('todo')
   const [query, setQuery] = useState('')
   const [sort, setSort] = useState<Sort>('name')
   const [limit, setLimit] = useState(PAGE)
   const [open, setOpen] = useState<MasteryItem | null>(null)
 
-  const totals = useMemo(() => {
-    const byCat = new Map<string, { total: number; owned: number; mastered: number }>()
-    let xp = 0
-    let left = 0
+  const byCat = useMemo(() => {
+    const out = new Map<string, { total: number; owned: number; mastered: number }>()
     for (const i of items) {
-      const c = byCat.get(i.category) ?? { total: 0, owned: 0, mastered: 0 }
+      const c = out.get(i.category) ?? { total: 0, owned: 0, mastered: 0 }
       const st = p.items[i.unique_name]
       c.total++
       if (st) c.owned++
-      if (st === 'mastered') {
-        c.mastered++
-        xp += i.mastery_xp
-      } else {
-        left += i.mastery_xp
-      }
-      byCat.set(i.category, c)
+      if (st === 'mastered') c.mastered++
+      out.set(i.category, c)
     }
-    return { byCat, xp, left }
+    return out
   }, [items, p.items])
 
   const q = query.trim().toLowerCase()
@@ -83,7 +78,7 @@ function MasteryBoard({ catalog: { items: catalogItems, nodes } }: { catalog: Ma
       items
         .filter(
           (i) =>
-            (category === 'all' || i.category === category) &&
+            (!categories || categories.includes(i.category)) &&
             matchesStatus(filter, p.items[i.unique_name]) &&
             (!q || matchesName(i, q)),
         )
@@ -94,7 +89,7 @@ function MasteryBoard({ catalog: { items: catalogItems, nodes } }: { catalog: Ma
               ? b.mastery_xp - a.mastery_xp || byName(a, b)
               : byName(a, b),
         ),
-    [items, category, filter, q, sort, p.items, lang],
+    [items, categories, filter, q, sort, p.items, lang],
   )
   // o resto da maestria: mapa, Steel Path e Intrínsecos
   const others = [
@@ -102,82 +97,44 @@ function MasteryBoard({ catalog: { items: catalogItems, nodes } }: { catalog: Ma
     { to: '/planets?v=steel', label: 'Steel Path', n: tallyNodes(nodes, p.steel) },
     { to: '/planets?v=intrinsics', label: t('Intrínsecos', 'Intrinsics'), n: tallyIntrinsics(p.intrinsics) },
   ]
-  const xp = others.reduce((sum, o) => sum + o.n.xp, totals.xp)
-  const left = others.reduce((sum, o) => sum + o.n.totalXp - o.n.xp, totals.left)
-  const rank = rankFromXp(xp)
-  const mastered = [...totals.byCat.values()].reduce((n, c) => n + c.mastered, 0)
-  const owned = [...totals.byCat.values()].reduce((n, c) => n + c.owned, 0)
-  const current = category === 'all' ? t('Todos os itens', 'All items') : tr(MASTERY_CATEGORIES.find((c) => c.id === category)?.label ?? ['', ''])
-  const shown = category === 'all' ? { total: items.length, mastered } : (totals.byCat.get(category) ?? { total: 0, mastered: 0 })
+  const mr = useMemo(() => playerRank(catalog, p), [catalog, p])
+  const mastered = [...byCat.values()].reduce((n, c) => n + c.mastered, 0)
+  const owned = [...byCat.values()].reduce((n, c) => n + c.owned, 0)
+  const current = categories
+    ? MASTERY_CATEGORIES.filter((c) => categories.includes(c.id))
+        .map((c) => tr(c.label))
+        .join(', ')
+    : t('Todos os itens', 'All items')
+  const shown = { total: 0, mastered: 0 }
+  for (const [id, c] of byCat) {
+    if (categories && !categories.includes(id)) continue
+    shown.total += c.total
+    shown.mastered += c.mastered
+  }
 
   return (
     <div className="mastery">
       <SidePicker
-        title={t('Resumo e categorias', 'Summary and categories')}
+        title={t('Categorias', 'Categories')}
         current={current}
-        detail={t(
-          `${shown.mastered}/${shown.total} mestrados · ≈ ${rank.label} · ${int(left)} XP faltando`,
-          `${shown.mastered}/${shown.total} mastered · ≈ ${rank.label} · ${int(left)} XP left`,
-        )}
+        detail={t(`${shown.mastered}/${shown.total} mestrados`, `${shown.mastered}/${shown.total} mastered`)}
         progress={shown.total ? shown.mastered / shown.total : 0}
       >
       <aside className="side">
-        <section className="panel summary" aria-label={t('Resumo', 'Summary')}>
-          <div className="kicker">{t('Itens mestrados', 'Items mastered')}</div>
-          <div className="big">
-            {mastered}
-            <small>/{items.length}</small>
-          </div>
-          <div className="xp">
-            <span>
-              <b>{int(xp)}</b> {t('XP de maestria', 'mastery XP')}
-            </span>
-            <span className="muted">
-              ≈ {rank.label}{' '}
-              {t(
-                `· faltam ${int(rank.missing)} para o próximo`,
-                `· ${int(rank.missing)} to the next`,
-              )}
-            </span>
-          </div>
-          <span className="bar" aria-hidden="true">
-            <i style={{ width: `${rank.progress * 100}%` }} />
-          </span>
-          <p className="muted">
-            {t('Ainda há', 'There is still')} <b>{int(left)}</b>{' '}
-            {t('XP em tudo que falta: itens, mapa, Steel Path e Intrínsecos.', 'XP in everything left: items, star chart, Steel Path and intrinsics.')}
-          </p>
-          <label className="mr-input">
-            <span>{t('Meu MR no jogo', 'My in-game MR')}</span>
-            <input
-              className="input"
-              type="number"
-              min={0}
-              max={60}
-              placeholder="—"
-              value={p.mr ?? ''}
-              onChange={(e) => {
-                const v = e.target.value === '' ? null : Math.max(0, Math.min(60, Math.trunc(Number(e.target.value))))
-                progress.setMr(v)
-              }}
-            />
-          </label>
-          <p className="note">{t('Com o MR preenchido, os itens que exigem MR maior ficam marcados.', 'With your MR filled in, items that need a higher MR are flagged.')}</p>
-        </section>
         <nav className="panel groups" aria-label={t('Categorias', 'Categories')}>
           <h3>{t('Itens', 'Items')}</h3>
           <ul>
             {[{ id: 'all', label: ['Todos', 'All'] as const }, ...MASTERY_CATEGORIES].map((c) => {
-              const n = c.id === 'all' ? { total: items.length, owned, mastered } : totals.byCat.get(c.id)
+              const n = c.id === 'all' ? { total: items.length, owned, mastered } : byCat.get(c.id)
               if (!n?.total) return null
               return (
                 <li key={c.id}>
                   <GroupButton
                     label={tr(c.label)}
                     tally={n}
-                    pressed={c.id === category}
+                    pressed={categories ? categories.includes(c.id) : c.id === 'all'}
                     onClick={() => {
-                      setCategory(c.id)
+                      setParams(c.id === 'all' ? {} : { c: c.id })
                       setLimit(PAGE)
                     }}
                   />
@@ -277,7 +234,7 @@ function MasteryBoard({ catalog: { items: catalogItems, nodes } }: { catalog: Ma
                 item={i}
                 xp={i.mastery_xp}
                 status={p.items[i.unique_name]}
-                mr={p.mr}
+                mr={mr}
                 onOpen={() => setOpen(i)}
               />
             ))}
@@ -290,7 +247,7 @@ function MasteryBoard({ catalog: { items: catalogItems, nodes } }: { catalog: Ma
         )}
       </div>
 
-      {open && <ItemDrawer item={open} stats={open.buildable} xp={open.mastery_xp} status={p.items[open.unique_name]} mr={p.mr} onClose={() => setOpen(null)} />}
+      {open && <ItemDrawer item={open} stats={open.buildable} xp={open.mastery_xp} status={p.items[open.unique_name]} mr={mr} onClose={() => setOpen(null)} />}
     </div>
   )
 }

@@ -16,7 +16,7 @@ const items: MasteryItem[] = [
 const catalog: MasteryCatalog = { updates: [], items, nodes: [] }
 const toggle = () => screen.getByRole('checkbox', { name: /Revelar itens do pacote de Fundador/ })
 /** XP de tudo que falta (itens, mapa e Intrínsecos), como número. */
-const left = (summary: HTMLElement) => Number(within(summary).getByText(/^Ainda há/).querySelector('b')!.textContent!.replace(/\./g, ''))
+const left = (line: HTMLElement) => Number(within(line).getByText(/^Faltam/).textContent!.replace(/\D/g, ''))
 const cards = () => screen.queryAllByRole('button', { name: /^Detalhes de/ }).map((b) => b.getAttribute('aria-label'))
 
 beforeEach(() => {
@@ -30,22 +30,23 @@ describe('Pacote de Fundador', () => {
   it('fica escondido e fora das contas até revelar, e a escolha fica no progresso', async () => {
     mockFetch({ '/api/mastery': catalog })
     const { unmount } = renderAt('/arsenal')
-    const summary = await screen.findByRole('region', { name: 'Resumo' })
+    await screen.findByRole('navigation', { name: 'Categorias' })
+    const line = await screen.findByRole('button', { name: /itens mestrados/ })
     expect(cards()).toEqual(['Detalhes de Volt'])
-    expect(within(summary).getByText('/1')).toBeInTheDocument()
-    const hidden = left(summary)
+    expect(line).toHaveTextContent('/1 itens mestrados')
+    const hidden = left(line)
     expect(toggle()).not.toBeChecked()
     expect(toggle().closest('label')).toHaveTextContent('2')
 
     fireEvent.click(toggle())
     expect(cards()).toEqual(['Detalhes de Excalibur Prime', 'Detalhes de Lato Prime', 'Detalhes de Volt'])
-    expect(within(summary).getByText('/3')).toBeInTheDocument()
-    expect(left(summary) - hidden).toBe(9000)
+    expect(line).toHaveTextContent('/3 itens mestrados')
+    expect(left(line) - hidden).toBe(9000)
     expect(saved().founders).toBe(true)
 
     unmount()
     renderAt('/arsenal')
-    await screen.findByRole('region', { name: 'Resumo' })
+    await screen.findByRole('navigation', { name: 'Categorias' })
     expect(toggle()).toBeChecked()
     fireEvent.click(toggle())
     expect(saved().founders).toBe(false)
@@ -56,8 +57,9 @@ describe('Pacote de Fundador', () => {
     progress.reload()
     mockFetch({ '/api/mastery': catalog })
     renderAt('/arsenal')
-    const summary = await screen.findByRole('region', { name: 'Resumo' })
-    expect(within(summary).getByText('/2')).toBeInTheDocument()
+    await screen.findByRole('navigation', { name: 'Categorias' })
+    const line = await screen.findByRole('button', { name: /itens mestrados/ })
+    expect(line).toHaveTextContent('/2 itens mestrados')
     fireEvent.click(screen.getByRole('button', { name: 'Mestrados' }))
     expect(cards()).toEqual(['Detalhes de Excalibur Prime'])
   })
@@ -86,7 +88,7 @@ describe('Pacote de Fundador', () => {
   it('sem itens de Fundador no catálogo, a opção nem aparece', async () => {
     mockFetch({ '/api/mastery': { ...catalog, items: [items[0]] } })
     renderAt('/arsenal')
-    await screen.findByRole('region', { name: 'Resumo' })
+    await screen.findByRole('navigation', { name: 'Categorias' })
     expect(screen.queryByRole('checkbox', { name: /Fundador/ })).not.toBeInTheDocument()
   })
 })

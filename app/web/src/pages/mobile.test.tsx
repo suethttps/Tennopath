@@ -62,11 +62,21 @@ describe('no celular', () => {
     expect(cards()).toEqual(['Braton', 'Lato', 'Volt'])
 
     fireEvent.click(picker)
-    const sheet = screen.getByRole('dialog', { name: 'Resumo e categorias' })
+    const sheet = screen.getByRole('dialog', { name: 'Categorias' })
     fireEvent.click(within(sheet).getByRole('button', { name: /^Warframes/ }))
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(screen.getByRole('button', { name: /^Warframes/ })).toHaveTextContent('0/1 mestrados')
     expect(cards()).toEqual(['Volt'])
+  })
+
+  it('the mastery points are in sight, and a link closes the sheet', async () => {
+    vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+    mockFetch({ '/api/mastery': catalog })
+    renderAt('/arsenal')
+    fireEvent.click(await screen.findByRole('button', { name: /itens mestrados/ }))
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Pontos de maestria' })).getByRole('link', { name: /Armas secundárias/ }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(cards()).toEqual(['Lato'])
   })
 
   it('em Regiões, o botão da lista já traz o resumo', async () => {

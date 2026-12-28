@@ -36,7 +36,7 @@ describe('warframe.market', () => {
   it('só os itens trocáveis ganham o ícone e o link', async () => {
     mockFetch({ '/api/mastery': catalog })
     renderAt('/arsenal')
-    await screen.findByRole('region', { name: 'Resumo' })
+    await screen.findByRole('navigation', { name: 'Categorias' })
     const link = within(card('Volt Prime')).getByRole('link', { name: 'Volt Prime: trocável, ver no warframe.market' })
     expect(link).toHaveAttribute('href', `${MARKET}volt_prime_set`)
     expect(link).toHaveAttribute('target', '_blank')
@@ -55,7 +55,7 @@ describe('warframe.market', () => {
       [`/api/drops?for=${encodeURIComponent(VOLT_PRIME)}`]: { name: 'Volt Prime', items: [relic('Meso V2 Relic', 'meso_v2_relic'), relic('Requiem Relic', null)] },
     })
     renderAt('/arsenal')
-    await screen.findByRole('region', { name: 'Resumo' })
+    await screen.findByRole('navigation', { name: 'Categorias' })
     fireEvent.click(card('Volt Prime'))
     const panel = within(screen.getByRole('dialog', { name: 'Volt Prime' }))
     expect(panel.getByText('Trocável')).toBeInTheDocument()

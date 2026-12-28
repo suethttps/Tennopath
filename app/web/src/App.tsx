@@ -4,6 +4,7 @@ import { AccountButton } from './components/Account'
 import { BackupButton } from './components/Backup'
 import { FeedbackButton } from './components/Feedback'
 import { Logo } from './components/Icons'
+import { MasteryLine } from './components/MasteryBreakdown'
 import { InstallBanner, InstallButton, UpdateBanner } from './components/Install'
 import { LangSwitch } from './components/LangSwitch'
 import { Nav } from './components/Nav'
@@ -53,6 +54,7 @@ export default function App() {
           <AccountButton />
         </div>
       </header>
+      <MasteryLine />
       <main>
         <Routes>
           <Route path="/" element={<Home />} />

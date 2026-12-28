@@ -129,13 +129,19 @@ Each project takes care of its own artifacts. A new service in `api/` must bring
   - **Marking:** each item has the "Owned" and "Mastered" buttons. The filters show what
     is left. Venari and Laika come with their warframes, so owning Khora or Brysko marks
     them as owned too. Mastering is separate, since each one ranks up on its own.
+  - **Mastery breakdown:** every page of the menu has one line with the items mastered,
+    the matching MR and the XP left. Clicking it opens the player's points by source, with the lines and order of the game's profile
+    (`src/lib/breakdown.ts`, `src/components/MasteryBreakdown.tsx`). Each line leads to its
+    section: `/arsenal?c=<category>` or `/planets`. Zaws and Plexus have their own lines
+    here, and the game's profile does not list them.
   - **Progress bars:** in Arsenal, By region and By update, gold is what is mastered and
     blue is what is owned but not mastered. The number counts only mastered items, and
     hovering a row shows both counts (`src/components/GroupButton.tsx`).
   - **XP and MR:** each item's XP comes from the service (`mastery_xp`). The total
     includes the star chart, the Steel Path and Intrinsics (`src/lib/starChart.ts`), and
-    `src/lib/mastery.ts` converts it to the matching MR. When players fill in their MR,
-    items that need a higher one are flagged.
+    `src/lib/mastery.ts` converts it to the matching MR. Items that need a higher MR
+    than that are flagged, and the flags go away as the player marks more. Players do not
+    type their MR.
   - **Where to get it:** `src/components/Drops.tsx` groups the drops by part and merges
     the refinements of each relic. Each part shows its best source, and an arrow opens the
     others. It also warns when a relic is vaulted and shows where it drops. Items with a
