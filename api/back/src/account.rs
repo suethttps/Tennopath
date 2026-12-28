@@ -1,5 +1,5 @@
-//! Contas do Tennos Path: entrar com app autenticador (ou link no e-mail, se ligado) e
-//! guardar o progresso.
+//! Contas do Tennos Path: entrar com link no e-mail (se ligado) ou app autenticador, e
+//! guardar o progresso. Uma conta pode ter as duas formas, e pôr ou tirar uma delas depois.
 //!
 //! Nada aqui tem a ver com a conta Warframe: o site nunca pede login ou senha do jogo.
 //! Tokens (link e sessão) só existem no banco como hash SHA-256.
@@ -119,9 +119,32 @@ pub async fn request_login(
     if !s.auth_email {
         return Err(email_off());
     }
-    let email = normalize_email(&req.email)
-        .ok_or_else(|| ApiError(StatusCode::BAD_REQUEST, "e-mail inválido".into()))?;
-    let ip = client_ip(&headers);
+    let email = normalize_email(&req.email).ok_or_else(bad_email)?;
+    send_link(
+        &s,
+        &headers,
+        &email,
+        None,
+        req.lang.as_deref() == Some("pt"),
+    )
+    .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+fn bad_email() -> ApiError {
+    ApiError(StatusCode::BAD_REQUEST, "e-mail inválido".into())
+}
+
+/// Grava o token e manda o link. Com `account_id`, o link põe o e-mail nessa conta em vez
+/// de entrar na conta do e-mail.
+async fn send_link(
+    s: &AppState,
+    headers: &HeaderMap,
+    email: &str,
+    account_id: Option<i64>,
+    pt: bool,
+) -> ApiResult<()> {
+    let ip = client_ip(headers);
 
     sqlx::query("DELETE FROM login_tokens WHERE expires_at < now() - interval '1 day'")
         .execute(&s.pool)
@@ -131,7 +154,7 @@ pub async fn request_login(
         " count(*) FILTER (WHERE $2::text IS NOT NULL AND ip = $2 AND created_at > now() - interval '1 hour')",
         " FROM login_tokens"
     ))
-    .bind(&email)
+    .bind(email)
     .bind(&ip)
     .fetch_one(&s.pool)
     .await?;
@@ -141,22 +164,23 @@ pub async fn request_login(
 
     let token = new_token();
     sqlx::query(concat!(
-        "INSERT INTO login_tokens (token_hash, email, ip, expires_at)",
-        " VALUES ($1, $2, $3, now() + make_interval(mins => $4))"
+        "INSERT INTO login_tokens (token_hash, email, ip, expires_at, account_id)",
+        " VALUES ($1, $2, $3, now() + make_interval(mins => $4), $5)"
     ))
     .bind(hash(&token))
-    .bind(&email)
+    .bind(email)
     .bind(&ip)
     .bind(LINK_MINUTES)
+    .bind(account_id)
     .execute(&s.pool)
     .await?;
 
-    let mail = login_mail(
-        &email,
-        &s.public_url,
-        &token,
-        req.lang.as_deref() == Some("pt"),
-    );
+    let purpose = if account_id.is_some() {
+        Purpose::AddEmail
+    } else {
+        Purpose::SignIn
+    };
+    let mail = login_mail(email, &s.public_url, &token, pt, purpose);
     if let Err(e) = s.mailer.send(mail).await {
         tracing::error!(error = %e, "não deu para mandar o link");
         return Err(ApiError(
@@ -164,7 +188,7 @@ pub async fn request_login(
             "não deu para mandar o e-mail agora".into(),
         ));
     }
-    Ok(StatusCode::NO_CONTENT)
+    Ok(())
 }
 
 /// HTML do e-mail, com o visual do site. Os textos entram já escapados.
@@ -177,9 +201,24 @@ fn escape(text: &str) -> String {
         .replace('"', "&quot;")
 }
 
-fn login_mail(to: &str, site: &str, token: &str, pt: bool) -> Mail {
+/// Para que serve o link: entrar, ou confirmar o e-mail novo de uma conta.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Purpose {
+    SignIn,
+    AddEmail,
+}
+
+fn login_mail(to: &str, site: &str, token: &str, pt: bool, purpose: Purpose) -> Mail {
     let link = format!("{site}/login?token={token}");
-    let [subject, title, intro, button, fallback, outro, footer] = if pt {
+    let [
+        mut subject,
+        mut title,
+        mut intro,
+        mut button,
+        fallback,
+        outro,
+        footer,
+    ] = if pt {
         [
             "Seu link para entrar no Tennos Path",
             "Entrar no Tennos Path",
@@ -200,6 +239,23 @@ fn login_mail(to: &str, site: &str, token: &str, pt: bool) -> Mail {
             "Fan project, not affiliated with Digital Extremes. Warframe and its images belong to Digital Extremes.",
         ]
     };
+    if purpose == Purpose::AddEmail {
+        [subject, title, intro, button] = if pt {
+            [
+                "Confirme seu e-mail no Tennos Path",
+                "Confirmar o e-mail",
+                "Clique no botão para usar este e-mail para entrar na sua conta do Tennos Path. O link vale por 15 minutos e só uma vez.",
+                "Confirmar e-mail",
+            ]
+        } else {
+            [
+                "Confirm your email on Tennos Path",
+                "Confirm your email",
+                "Click the button to use this email to sign in to your Tennos Path account. The link works once, for 15 minutes.",
+                "Confirm email",
+            ]
+        };
+    }
     let mut html = LOGIN_HTML.to_string();
     for (key, value) in [
         ("lang", if pt { "pt-BR" } else { "en" }),
@@ -247,26 +303,87 @@ pub async fn verify(
     if req.token.len() != 64 {
         return Err(invalid());
     }
-    let email: Option<String> = sqlx::query_scalar(
-        "DELETE FROM login_tokens WHERE token_hash = $1 AND expires_at > now() RETURNING email",
-    )
+    let found: Option<(String, Option<i64>)> = sqlx::query_as(concat!(
+        "DELETE FROM login_tokens WHERE token_hash = $1 AND expires_at > now()",
+        " RETURNING email, account_id"
+    ))
     .bind(hash(&req.token))
     .fetch_optional(&s.pool)
     .await?;
-    let email = email.ok_or_else(invalid)?;
+    let (email, add_to) = found.ok_or_else(invalid)?;
 
-    let account_id: i64 = sqlx::query_scalar(concat!(
-        "INSERT INTO accounts (email) VALUES ($1)",
-        " ON CONFLICT (email) DO UPDATE SET last_login_at = now() RETURNING id"
-    ))
-    .bind(&email)
-    .fetch_one(&s.pool)
-    .await?;
-    start_session(&s, account_id, &email).await
+    let account_id: i64 =
+        match add_to {
+            // link para pôr o e-mail numa conta que já existe
+            Some(id) => {
+                let used: bool = sqlx::query_scalar(
+                    "SELECT EXISTS (SELECT 1 FROM accounts WHERE email = $1 AND id <> $2)",
+                )
+                .bind(&email)
+                .bind(id)
+                .fetch_one(&s.pool)
+                .await?;
+                if used {
+                    return Err(email_taken());
+                }
+                sqlx::query_scalar(
+                "UPDATE accounts SET email = $1, last_login_at = now() WHERE id = $2 RETURNING id",
+            )
+            .bind(&email)
+            .bind(id)
+            .fetch_optional(&s.pool)
+            .await
+            .map_err(|e| if is_unique(&e) { email_taken() } else { e.into() })?
+            .ok_or_else(invalid)?
+            }
+            None => {
+                sqlx::query_scalar(concat!(
+                    "INSERT INTO accounts (email) VALUES ($1)",
+                    " ON CONFLICT (email) DO UPDATE SET last_login_at = now() RETURNING id"
+                ))
+                .bind(&email)
+                .fetch_one(&s.pool)
+                .await?
+            }
+        };
+    start_session(&s, account_id, add_to.is_some()).await
 }
 
-/// Cria a sessão e devolve o cookie, com `{name}` no corpo.
-async fn start_session(s: &AppState, account_id: i64, name: &str) -> ApiResult<Response> {
+fn email_taken() -> ApiError {
+    ApiError(
+        StatusCode::CONFLICT,
+        "esse e-mail já é de outra conta".into(),
+    )
+}
+
+/// O banco recusou por já existir (e-mail ou nome de usuário de outra conta).
+fn is_unique(e: &sqlx::Error) -> bool {
+    e.as_database_error()
+        .is_some_and(|d| d.kind() == sqlx::error::ErrorKind::UniqueViolation)
+}
+
+/// Como a conta aparece no site: o nome que mostra e as formas de entrar que tem.
+async fn account_info(s: &AppState, account_id: i64) -> Result<Value, sqlx::Error> {
+    let (email, username, totp): (Option<String>, Option<String>, bool) = sqlx::query_as(
+        "SELECT email, username, totp_secret IS NOT NULL FROM accounts WHERE id = $1",
+    )
+    .bind(account_id)
+    .fetch_one(&s.pool)
+    .await?;
+    Ok(info_json(email, username, totp))
+}
+
+fn info_json(email: Option<String>, username: Option<String>, totp: bool) -> Value {
+    let name = email
+        .clone()
+        .or_else(|| username.clone())
+        .unwrap_or_default();
+    json!({ "name": name, "email": email, "username": username, "totp": totp })
+}
+
+/// Cria a sessão e devolve o cookie, com a conta (`account_info`) no corpo. `added`: o
+/// link era para pôr o e-mail na conta.
+async fn start_session(s: &AppState, account_id: i64, added: bool) -> ApiResult<Response> {
     sqlx::query("DELETE FROM sessions WHERE expires_at < now()")
         .execute(&s.pool)
         .await?;
@@ -290,7 +407,11 @@ async fn start_session(s: &AppState, account_id: i64, name: &str) -> ApiResult<R
             ""
         }
     );
-    Ok(with_cookie(Json(json!({ "name": name })), &cookie))
+    let mut body = account_info(s, account_id).await?;
+    if added {
+        body["added"] = json!(true);
+    }
+    Ok(with_cookie(Json(body), &cookie))
 }
 
 fn with_cookie(body: impl IntoResponse, cookie: &str) -> Response {
@@ -315,6 +436,7 @@ pub struct Session {
     pub name: String,
     pub email: Option<String>,
     pub username: Option<String>,
+    pub totp: bool,
 }
 
 fn session_cookie(headers: &HeaderMap) -> Option<&str> {
@@ -333,14 +455,15 @@ impl FromRequestParts<AppState> for Session {
     async fn from_request_parts(parts: &mut Parts, s: &AppState) -> Result<Self, ApiError> {
         let unauthorized = || ApiError(StatusCode::UNAUTHORIZED, "entre na sua conta".into());
         let token_hash = hash(session_cookie(&parts.headers).ok_or_else(unauthorized)?);
-        let found: Option<(i64, Option<String>, Option<String>)> = sqlx::query_as(concat!(
-            "SELECT a.id, a.email, a.username FROM sessions s JOIN accounts a ON a.id = s.account_id",
+        let found: Option<(i64, Option<String>, Option<String>, bool)> = sqlx::query_as(concat!(
+            "SELECT a.id, a.email, a.username, a.totp_secret IS NOT NULL",
+            " FROM sessions s JOIN accounts a ON a.id = s.account_id",
             " WHERE s.token_hash = $1 AND s.expires_at > now()"
         ))
         .bind(&token_hash)
         .fetch_optional(&s.pool)
         .await?;
-        let (account_id, email, username) = found.ok_or_else(unauthorized)?;
+        let (account_id, email, username, totp) = found.ok_or_else(unauthorized)?;
         // renova no máximo uma vez por dia, para não gravar a cada requisição
         sqlx::query(concat!(
             "UPDATE sessions SET last_seen_at = now(), expires_at = now() + make_interval(days => $2)",
@@ -359,13 +482,14 @@ impl FromRequestParts<AppState> for Session {
             name,
             email,
             username,
+            totp,
         })
     }
 }
 
-/// `GET /api/auth/me`
+/// `GET /api/auth/me`: `{name, email, username, totp}`.
 pub async fn me(session: Session) -> Json<Value> {
-    Json(json!({ "name": session.name }))
+    Json(info_json(session.email, session.username, session.totp))
 }
 
 /// `GET /api/auth/methods`: como dá para entrar agora.
@@ -499,7 +623,7 @@ pub async fn totp_register(
         .bind(&ip)
         .execute(&s.pool)
         .await?;
-    start_session(&s, id, &username).await
+    start_session(&s, id, false).await
 }
 
 fn wrong_code() -> ApiError {
@@ -582,7 +706,170 @@ pub async fn totp_login(
             "esse código já foi usado: espere o próximo aparecer no app".into(),
         ));
     }
-    start_session(&s, id, &username).await
+    start_session(&s, id, false).await
+}
+
+// ---------- pôr e tirar formas de entrar ----------
+
+fn last_method() -> ApiError {
+    ApiError(
+        StatusCode::CONFLICT,
+        "é a única forma de entrar na conta: ponha outra antes de tirar esta".into(),
+    )
+}
+
+#[derive(Deserialize)]
+pub struct AddEmail {
+    email: String,
+    lang: Option<String>,
+}
+
+/// `POST /api/account/email`: manda um link para confirmar o e-mail; só ao abrir o link ele
+/// entra na conta (e passa a servir para entrar).
+pub async fn add_email(
+    State(s): State<AppState>,
+    session: Session,
+    headers: HeaderMap,
+    Json(req): Json<AddEmail>,
+) -> ApiResult<StatusCode> {
+    if !s.auth_email {
+        return Err(email_off());
+    }
+    let email = normalize_email(&req.email).ok_or_else(bad_email)?;
+    if session.email.as_deref() == Some(email.as_str()) {
+        return Err(ApiError(
+            StatusCode::CONFLICT,
+            "esse já é o e-mail da conta".into(),
+        ));
+    }
+    send_link(
+        &s,
+        &headers,
+        &email,
+        Some(session.account_id),
+        req.lang.as_deref() == Some("pt"),
+    )
+    .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// `DELETE /api/account/email`: só se a conta também entra pelo app autenticador.
+pub async fn remove_email(State(s): State<AppState>, session: Session) -> ApiResult<Json<Value>> {
+    if session.email.is_none() {
+        return Err(ApiError(
+            StatusCode::CONFLICT,
+            "a conta não tem e-mail".into(),
+        ));
+    }
+    let done: Option<i64> = sqlx::query_scalar(concat!(
+        "UPDATE accounts SET email = NULL WHERE id = $1",
+        " AND username IS NOT NULL AND totp_secret IS NOT NULL RETURNING id"
+    ))
+    .bind(session.account_id)
+    .fetch_optional(&s.pool)
+    .await?;
+    done.ok_or_else(last_method)?;
+    sqlx::query("DELETE FROM login_tokens WHERE email = $1")
+        .bind(&session.email)
+        .execute(&s.pool)
+        .await?;
+    Ok(Json(account_info(&s, session.account_id).await?))
+}
+
+fn has_totp() -> ApiError {
+    ApiError(
+        StatusCode::CONFLICT,
+        "a conta já entra pelo app autenticador".into(),
+    )
+}
+
+/// `POST /api/account/totp/setup`: gera o segredo para pôr o app numa conta que entra por
+/// e-mail. Pede um nome de usuário, que é o que se digita junto com o código.
+pub async fn add_totp_setup(
+    State(s): State<AppState>,
+    session: Session,
+    Json(req): Json<SetupRequest>,
+) -> ApiResult<Json<Value>> {
+    if session.totp {
+        return Err(has_totp());
+    }
+    let username = normalize_username(&req.username).ok_or_else(bad_username)?;
+    let used: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM accounts WHERE username = $1 AND id <> $2)",
+    )
+    .bind(&username)
+    .bind(session.account_id)
+    .fetch_one(&s.pool)
+    .await?;
+    if used {
+        return Err(taken());
+    }
+    let secret = totp::new_secret();
+    let uri = totp::uri(ISSUER, &username, &secret);
+    Ok(Json(json!({
+        "username": username,
+        "secret": totp::base32(&secret),
+        "uri": uri,
+        "qr": totp::qr_svg(&uri),
+    })))
+}
+
+/// `POST /api/account/totp`: liga o app se o código bate com o segredo.
+pub async fn add_totp(
+    State(s): State<AppState>,
+    session: Session,
+    Json(req): Json<RegisterRequest>,
+) -> ApiResult<Json<Value>> {
+    if session.totp {
+        return Err(has_totp());
+    }
+    let username = normalize_username(&req.username).ok_or_else(bad_username)?;
+    let secret = totp::from_base32(&req.secret)
+        .filter(|s| s.len() == totp::SECRET_BYTES)
+        .ok_or_else(|| ApiError(StatusCode::BAD_REQUEST, "segredo inválido".into()))?;
+    let step = totp::matching_step(&secret, &req.code, now()).ok_or_else(|| {
+        ApiError(
+            StatusCode::BAD_REQUEST,
+            "código incorreto: digite o que aparece agora no app".into(),
+        )
+    })?;
+    let done: Option<i64> = sqlx::query_scalar(concat!(
+        "UPDATE accounts SET username = $2, totp_secret = $3, totp_last_step = $4",
+        " WHERE id = $1 AND totp_secret IS NULL RETURNING id"
+    ))
+    .bind(session.account_id)
+    .bind(&username)
+    .bind(&secret)
+    .bind(step as i64)
+    .fetch_optional(&s.pool)
+    .await
+    .map_err(|e| if is_unique(&e) { taken() } else { e.into() })?;
+    done.ok_or_else(has_totp)?;
+    Ok(Json(account_info(&s, session.account_id).await?))
+}
+
+/// `DELETE /api/account/totp`: só se a conta também entra por e-mail. O nome de usuário sai
+/// junto, porque só serve para entrar com o código.
+pub async fn remove_totp(State(s): State<AppState>, session: Session) -> ApiResult<Json<Value>> {
+    if !session.totp {
+        return Err(ApiError(
+            StatusCode::CONFLICT,
+            "a conta não entra pelo app autenticador".into(),
+        ));
+    }
+    let done: Option<i64> = sqlx::query_scalar(concat!(
+        "UPDATE accounts SET username = NULL, totp_secret = NULL, totp_last_step = NULL",
+        " WHERE id = $1 AND email IS NOT NULL RETURNING id"
+    ))
+    .bind(session.account_id)
+    .fetch_optional(&s.pool)
+    .await?;
+    done.ok_or_else(last_method)?;
+    sqlx::query("DELETE FROM auth_attempts WHERE username = $1")
+        .bind(&session.username)
+        .execute(&s.pool)
+        .await?;
+    Ok(Json(account_info(&s, session.account_id).await?))
 }
 
 // ---------- progresso ----------
@@ -724,7 +1011,7 @@ mod tests {
 
     #[test]
     fn email_no_idioma_de_quem_pediu_com_o_visual_do_site() {
-        let pt = login_mail("a@b.com", "http://x", "1", true);
+        let pt = login_mail("a@b.com", "http://x", "1", true, Purpose::SignIn);
         assert!(pt.subject.contains("entrar") && pt.text.contains("http://x/login?token=1"));
         assert!(pt.html.contains(r#"<html lang="pt-BR">"#));
         assert!(pt.html.contains(r#"href="http://x/login?token=1""#));
@@ -734,9 +1021,14 @@ mod tests {
         );
         assert!(pt.html.contains("#d6b46c"), "dourado do site");
         assert!(!pt.html.contains("{{"), "sobrou marcador sem trocar");
-        let en = login_mail("a@b.com", "l", "t", false);
+        let en = login_mail("a@b.com", "l", "t", false, Purpose::SignIn);
         assert!(en.text.contains("never asks for your Warframe"));
         assert!(en.html.contains("Fan project, not affiliated"));
+        let add = login_mail("a@b.com", "http://x", "1", true, Purpose::AddEmail);
+        assert!(add.subject.contains("Confirme seu e-mail"));
+        assert!(
+            add.html.contains("Confirmar e-mail") && add.text.contains("http://x/login?token=1")
+        );
     }
 
     #[test]

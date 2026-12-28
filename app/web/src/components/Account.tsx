@@ -62,17 +62,14 @@ export function AccountButton() {
   )
 }
 
-type View = 'login' | 'create' | 'email'
+type View = 'email' | 'login' | 'create'
 
 const status = (err: unknown) => (err instanceof ApiError ? err.status : 0)
 const tryLater = () => t('Não deu certo agora. Tente de novo daqui a pouco.', 'That did not work. Try again in a moment.')
 
-/** Entrar: com o app autenticador e, se o servidor permitir, com link no e-mail. */
-export function LoginDialog({ onClose }: { onClose: () => void }) {
+/** Como dá para entrar agora; sem resposta do servidor, só o app autenticador. */
+function useMethods(): LoginMethods | null {
   const [methods, setMethods] = useState<LoginMethods | null>(null)
-  const [view, setView] = useState<View>('login')
-  const [sentTo, setSentTo] = useState<string | null>(null)
-
   useEffect(() => {
     let live = true
     account.methods().then(
@@ -83,6 +80,16 @@ export function LoginDialog({ onClose }: { onClose: () => void }) {
       live = false
     }
   }, [])
+  return methods
+}
+
+/** Entrar: primeiro com link no e-mail (se o servidor permitir), ou com o app autenticador. */
+export function LoginDialog({ onClose }: { onClose: () => void }) {
+  const methods = useMethods()
+  const [picked, setPicked] = useState<View | null>(null)
+  const [sentTo, setSentTo] = useState<string | null>(null)
+  const view: View | null = picked ?? (methods ? (methods.email ? 'email' : 'login') : null)
+  const app = view === 'login' || view === 'create'
 
   if (sentTo) {
     return (
@@ -105,32 +112,41 @@ export function LoginDialog({ onClose }: { onClose: () => void }) {
   return (
     <Modal title={t('Entrar para sincronizar', 'Sign in to sync')} onClose={onClose}>
       <p>
-        {t(
-          'Com uma conta, o que você marca fica igual no computador, no celular e em qualquer navegador. Sem senha: você entra com o código de 6 dígitos de um app autenticador no celular (Google Authenticator, Microsoft Authenticator, Aegis, 2FAS…). O que já está marcado aqui entra na conta.',
-          'With an account, what you mark stays the same on your computer, phone and any browser. No password: you sign in with the 6-digit code from an authenticator app on your phone (Google Authenticator, Microsoft Authenticator, Aegis, 2FAS…). What is already marked here goes into the account.',
-        )}
+        {methods?.email
+          ? t(
+              'Com uma conta, o que você marca fica igual no computador, no celular e em qualquer navegador. Sem senha: você entra com um link no e-mail ou com o código de um app autenticador no celular, e depois pode ligar os dois na mesma conta. O que já está marcado aqui entra na conta.',
+              'With an account, what you mark stays the same on your computer, phone and any browser. No password: you sign in with an email link or with the code from an authenticator app on your phone, and you can link both to the same account later. What is already marked here goes into the account.',
+            )
+          : t(
+              'Com uma conta, o que você marca fica igual no computador, no celular e em qualquer navegador. Sem senha: você entra com o código de 6 dígitos de um app autenticador no celular (Google Authenticator, Microsoft Authenticator, Aegis, 2FAS…). O que já está marcado aqui entra na conta.',
+              'With an account, what you mark stays the same on your computer, phone and any browser. No password: you sign in with the 6-digit code from an authenticator app on your phone (Google Authenticator, Microsoft Authenticator, Aegis, 2FAS…). What is already marked here goes into the account.',
+            )}
       </p>
       <NotWarframeAccount />
-      {view !== 'email' && (
-        <div className="tabs login-tabs" role="tablist">
-          <button role="tab" className="tab" aria-selected={view === 'login'} onClick={() => setView('login')}>
+      {methods?.email && (
+        <div className="tabs login-tabs" role="tablist" aria-label={t('Como entrar', 'How to sign in')}>
+          <button role="tab" className="tab" aria-selected={view === 'email'} onClick={() => setPicked('email')}>
+            {t('E-mail', 'Email')}
+          </button>
+          <button role="tab" className="tab" aria-selected={app} onClick={() => setPicked('login')}>
+            {t('App autenticador', 'Authenticator app')}
+          </button>
+        </div>
+      )}
+      {app && (
+        <div className="tabs login-tabs login-subtabs" role="tablist" aria-label={t('App autenticador', 'Authenticator app')}>
+          <button role="tab" className="tab" aria-selected={view === 'login'} onClick={() => setPicked('login')}>
             {t('Entrar', 'Sign in')}
           </button>
-          <button role="tab" className="tab" aria-selected={view === 'create'} onClick={() => setView('create')}>
+          <button role="tab" className="tab" aria-selected={view === 'create'} onClick={() => setPicked('create')}>
             {t('Criar conta', 'Create account')}
           </button>
         </div>
       )}
+      {view === null && <p className="muted">{t('Carregando…', 'Loading…')}</p>}
+      {view === 'email' && <EmailLogin onClose={onClose} onSent={setSentTo} />}
       {view === 'login' && <TotpLogin onClose={onClose} />}
       {view === 'create' && <TotpCreate onClose={onClose} />}
-      {view === 'email' && <EmailLogin onClose={onClose} onSent={setSentTo} onBack={() => setView('login')} />}
-      {methods?.email && view !== 'email' && (
-        <p className="fine-print">
-          <button className="link" onClick={() => setView('email')}>
-            {t('Prefere entrar com um link no e-mail?', 'Rather sign in with an email link?')}
-          </button>
-        </p>
-      )}
     </Modal>
   )
 }
@@ -242,8 +258,11 @@ function TotpLogin({ onClose }: { onClose: () => void }) {
 /** Chave em grupos de 4, mais fácil de digitar no app. */
 const grouped = (secret: string) => secret.match(/.{1,4}/g)?.join(' ') ?? secret
 
-/** Escolhe o nome, escaneia o QR code e confirma com o primeiro código. */
-function TotpCreate({ onClose }: { onClose: () => void }) {
+/**
+ * Escolhe o nome, escaneia o QR code e confirma com o primeiro código. Com `adding`, põe o
+ * app na conta já conectada em vez de criar uma.
+ */
+function TotpCreate({ onClose, adding, onDone }: { onClose: () => void; adding?: boolean; onDone?: () => void }) {
   const [username, setUsername] = useState('')
   const [setup, setSetup] = useState<TotpSetup | null>(null)
   const [code, setCode] = useState('')
@@ -257,7 +276,7 @@ function TotpCreate({ onClose }: { onClose: () => void }) {
     setError(null)
     setBusy(true)
     try {
-      setSetup(await account.totpSetup(username))
+      setSetup(await (adding ? account.addTotpSetup(username) : account.totpSetup(username)))
     } catch (err) {
       setError(
         status(err) === 400
@@ -280,8 +299,13 @@ function TotpCreate({ onClose }: { onClose: () => void }) {
     setError(null)
     setBusy(true)
     try {
-      await account.totpRegister(setup.username, setup.secret, code)
-      onClose()
+      if (adding) {
+        await account.addTotp(setup.username, setup.secret, code)
+        onDone?.()
+      } else {
+        await account.totpRegister(setup.username, setup.secret, code)
+        onClose()
+      }
     } catch (err) {
       setCode('')
       if (status(err) === 409) {
@@ -309,14 +333,23 @@ function TotpCreate({ onClose }: { onClose: () => void }) {
       <form className="login-form" onSubmit={(e) => void choose(e)}>
         <UsernameField value={username} onChange={setUsername} autoFocus />
         <Problem error={error} />
-        <PrivacyNote onClose={onClose}>
-          {t(
-            'Não use seu nome da Warframe se não quiser. Guardamos só o nome de usuário, a chave do app e o seu progresso.',
-            'You do not have to use your Warframe name. We only keep your username, the app key and your progress.',
-          )}
-        </PrivacyNote>
+        {adding ? (
+          <p className="fine-print">
+            {t(
+              'Você entra com esse nome e o código do app. Não precisa ser o seu nome da Warframe.',
+              'You sign in with this name and the app code. It does not have to be your Warframe name.',
+            )}
+          </p>
+        ) : (
+          <PrivacyNote onClose={onClose}>
+            {t(
+              'Não use seu nome da Warframe se não quiser. Guardamos só o nome de usuário, a chave do app e o seu progresso.',
+              'You do not have to use your Warframe name. We only keep your username, the app key and your progress.',
+            )}
+          </PrivacyNote>
+        )}
         <div className="actions">
-          <button type="button" className="btn ghost" onClick={onClose}>
+          <button type="button" className="btn ghost" onClick={adding ? onDone : onClose}>
             {t('Cancelar', 'Cancel')}
           </button>
           <button className="btn" disabled={busy}>
@@ -347,10 +380,15 @@ function TotpCreate({ onClose }: { onClose: () => void }) {
         </a>
       </p>
       <p className="account-note">
-        {t(
-          `Conta: ${setup.username}. Guarde essa chave num lugar seguro: com ela você põe o mesmo login em outro celular. Se perder o celular sem ela, a conta não tem como ser recuperada (o progresso continua neste navegador e dá para baixar uma cópia).`,
-          `Account: ${setup.username}. Keep this key somewhere safe: with it you can add the same login to another phone. If you lose your phone without it, the account cannot be recovered (your progress stays in this browser and you can download a copy).`,
-        )}
+        {adding
+          ? t(
+              `Usuário: ${setup.username}. Guarde essa chave num lugar seguro: com ela você põe o mesmo login em outro celular. Se perder o celular, ainda dá para entrar pelo e-mail.`,
+              `Username: ${setup.username}. Keep this key somewhere safe: with it you can add the same login to another phone. If you lose your phone, you can still sign in by email.`,
+            )
+          : t(
+              `Conta: ${setup.username}. Guarde essa chave num lugar seguro: com ela você põe o mesmo login em outro celular. Se perder o celular sem ela, a conta não tem como ser recuperada, a não ser que você ponha também um e-mail na conta (o progresso continua neste navegador e dá para baixar uma cópia).`,
+              `Account: ${setup.username}. Keep this key somewhere safe: with it you can add the same login to another phone. If you lose your phone without it, the account cannot be recovered unless you also add an email to it (your progress stays in this browser and you can download a copy).`,
+            )}
       </p>
       <CodeField value={code} onChange={setCode} autoFocus />
       <Problem error={error} />
@@ -359,15 +397,37 @@ function TotpCreate({ onClose }: { onClose: () => void }) {
           {t('Voltar', 'Back')}
         </button>
         <button className="btn" disabled={busy}>
-          {busy ? t('Criando…', 'Creating…') : t('Criar conta', 'Create account')}
+          {busy
+            ? adding
+              ? t('Ligando…', 'Turning on…')
+              : t('Criando…', 'Creating…')
+            : adding
+              ? t('Ligar o app', 'Turn on the app')
+              : t('Criar conta', 'Create account')}
         </button>
       </div>
     </form>
   )
 }
 
+function EmailField({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  return (
+    <label className="field">
+      <span>{t('Seu e-mail', 'Your email')}</span>
+      <input type="email" required autoComplete="email" maxLength={254} value={value} autoFocus onChange={(e) => onChange(e.target.value)} />
+    </label>
+  )
+}
+
+const emailProblem = (err: unknown) =>
+  status(err) === 400
+    ? t('Confira o e-mail digitado.', 'Check the email you typed.')
+    : status(err) === 429
+      ? t('Muitos pedidos seguidos. Espere alguns minutos e tente de novo.', 'Too many requests. Wait a few minutes and try again.')
+      : t('Não deu para mandar o e-mail agora. Tente de novo daqui a pouco.', 'Could not send the email right now. Try again in a moment.')
+
 /** Pede o link mágico (só quando o servidor tem o e-mail ligado). */
-function EmailLogin({ onClose, onSent, onBack }: { onClose: () => void; onSent: (to: string) => void; onBack: () => void }) {
+function EmailLogin({ onClose, onSent }: { onClose: () => void; onSent: (to: string) => void }) {
   const [email, setEmail] = useState('')
   const [sending, setSending] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -380,35 +440,176 @@ function EmailLogin({ onClose, onSent, onBack }: { onClose: () => void; onSent: 
       await account.requestLink(email)
       onSent(email.trim())
     } catch (err) {
-      setError(
-        status(err) === 400
-          ? t('Confira o e-mail digitado.', 'Check the email you typed.')
-          : status(err) === 429
-            ? t('Muitos pedidos seguidos. Espere alguns minutos e tente de novo.', 'Too many requests. Wait a few minutes and try again.')
-            : t('Não deu para mandar o e-mail agora. Tente de novo daqui a pouco.', 'Could not send the email right now. Try again in a moment.'),
-      )
+      setError(emailProblem(err))
       setSending(false)
     }
   }
 
   return (
     <form className="login-form" onSubmit={(e) => void submit(e)}>
-      <p>{t('Mandamos um link para o seu e-mail; abra-o neste aparelho para entrar.', 'We email you a link; open it on this device to sign in.')}</p>
-      <label className="field">
-        <span>{t('Seu e-mail', 'Your email')}</span>
-        <input type="email" required autoComplete="email" maxLength={254} value={email} autoFocus onChange={(e) => setEmail(e.target.value)} />
-      </label>
+      <p>
+        {t(
+          'Mandamos um link para o seu e-mail; abra-o neste aparelho para entrar. Sem conta ainda? Ela é criada no primeiro link.',
+          'We email you a link; open it on this device to sign in. No account yet? The first link creates it.',
+        )}
+      </p>
+      <EmailField value={email} onChange={setEmail} />
       <Problem error={error} />
       <PrivacyNote onClose={onClose}>{t('Guardamos só o e-mail e o seu progresso.', 'We only keep your email and your progress.')}</PrivacyNote>
       <div className="actions">
-        <button type="button" className="btn ghost" onClick={onBack}>
-          {t('Usar o app autenticador', 'Use the authenticator app')}
+        <button type="button" className="btn ghost" onClick={onClose}>
+          {t('Cancelar', 'Cancel')}
         </button>
         <button className="btn" disabled={sending}>
           {sending ? t('Enviando…', 'Sending…') : t('Mandar link', 'Send link')}
         </button>
       </div>
     </form>
+  )
+}
+
+/** Põe um e-mail na conta conectada: ele só entra quando o link de confirmação é aberto. */
+function AddEmail({ onSent, onCancel }: { onSent: (to: string) => void; onCancel: () => void }) {
+  const [email, setEmail] = useState('')
+  const [sending, setSending] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault()
+    setError(null)
+    setSending(true)
+    try {
+      await account.addEmail(email)
+      onSent(email.trim())
+    } catch (err) {
+      setError(status(err) === 409 ? t('Esse já é o e-mail da conta.', 'That is already the account email.') : emailProblem(err))
+      setSending(false)
+    }
+  }
+
+  return (
+    <form className="login-form method-form" onSubmit={(e) => void submit(e)}>
+      <EmailField value={email} onChange={setEmail} />
+      <Problem error={error} />
+      <div className="actions">
+        <button type="button" className="btn ghost" onClick={onCancel}>
+          {t('Cancelar', 'Cancel')}
+        </button>
+        <button className="btn" disabled={sending}>
+          {sending ? t('Enviando…', 'Sending…') : t('Mandar link de confirmação', 'Send confirmation link')}
+        </button>
+      </div>
+    </form>
+  )
+}
+
+type Method = 'email' | 'totp'
+
+/** As formas de entrar da conta: pôr a que falta e tirar uma quando há as duas. */
+function SignInMethods({ onClose }: { onClose: () => void }) {
+  const a = useAccount()
+  const methods = useMethods()
+  const [adding, setAdding] = useState<Method | null>(null)
+  const [removing, setRemoving] = useState<Method | null>(null)
+  const [sentTo, setSentTo] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  if (a.status !== 'signed') return null
+  const both = !!a.email && a.totp
+
+  const remove = async (m: Method) => {
+    setError(null)
+    try {
+      await (m === 'email' ? account.removeEmail() : account.removeTotp())
+    } catch {
+      setError(tryLater())
+    }
+  }
+
+  return (
+    <section className="signin-methods" aria-label={t('Formas de entrar', 'Ways to sign in')}>
+      <h3>{t('Formas de entrar', 'Ways to sign in')}</h3>
+      <div className="signin-method">
+        <div>
+          <b>{t('E-mail', 'Email')}</b>
+          <span className={a.email ? 'account-email' : 'muted'}>{a.email ?? t('Não ligado', 'Not set up')}</span>
+        </div>
+        {a.email
+          ? both && (
+              <button className="link" onClick={() => setRemoving('email')}>
+                {t('Tirar', 'Remove')}
+              </button>
+            )
+          : methods?.email &&
+            adding !== 'email' && (
+              <button
+                className="btn ghost"
+                onClick={() => {
+                  setSentTo(null)
+                  setAdding('email')
+                }}
+              >
+                {t('Adicionar', 'Add')}
+              </button>
+            )}
+      </div>
+      {adding === 'email' &&
+        (sentTo ? (
+          <p role="status" className="account-note">
+            {t(
+              `Mandamos um link para ${sentTo}. Abra-o para confirmar o e-mail; ele vale por 15 minutos. Se não chegar, olhe o spam.`,
+              `We sent a link to ${sentTo}. Open it to confirm the email; it works for 15 minutes. If it does not arrive, check your spam folder.`,
+            )}
+          </p>
+        ) : (
+          <AddEmail onSent={setSentTo} onCancel={() => setAdding(null)} />
+        ))}
+      <div className="signin-method">
+        <div>
+          <b>{t('App autenticador', 'Authenticator app')}</b>
+          <span className="muted">{a.totp ? t(`Ligado · usuário ${a.username}`, `On · username ${a.username}`) : t('Não ligado', 'Not set up')}</span>
+        </div>
+        {a.totp
+          ? both && (
+              <button className="link" onClick={() => setRemoving('totp')}>
+                {t('Tirar', 'Remove')}
+              </button>
+            )
+          : adding !== 'totp' && (
+              <button className="btn ghost" onClick={() => setAdding('totp')}>
+                {t('Adicionar', 'Add')}
+              </button>
+            )}
+      </div>
+      {adding === 'totp' && <TotpCreate adding onClose={onClose} onDone={() => setAdding(null)} />}
+      {!both && (
+        <p className="fine-print">
+          {t(
+            'Com as duas formas ligadas, perder o celular ou o acesso ao e-mail não tira você da conta.',
+            'With both turned on, losing your phone or your email access does not lock you out.',
+          )}
+        </p>
+      )}
+      {error && <p className="backup-msg error">{error}</p>}
+      {removing && (
+        <ConfirmDialog
+          title={removing === 'email' ? t('Tirar o e-mail?', 'Remove the email?') : t('Tirar o app autenticador?', 'Remove the authenticator app?')}
+          message={
+            removing === 'email'
+              ? t(
+                  'Você passa a entrar só com o app autenticador. Dá para pôr um e-mail de novo depois.',
+                  'You will sign in only with the authenticator app. You can add an email again later.',
+                )
+              : t(
+                  'Você passa a entrar só pelo e-mail, e o nome de usuário fica livre. Dá para ligar o app de novo depois.',
+                  'You will sign in only by email, and the username is freed. You can turn the app on again later.',
+                )
+          }
+          confirmLabel={t('Tirar', 'Remove')}
+          onConfirm={() => void remove(removing)}
+          onClose={() => setRemoving(null)}
+        />
+      )}
+    </section>
   )
 }
 
@@ -448,6 +649,7 @@ function AccountDialog({ onClose }: { onClose: () => void }) {
           </button>
         )}
       </div>
+      <SignInMethods onClose={onClose} />
       {error && <p className="backup-msg error">{error}</p>}
       <p className="fine-print">
         {t(

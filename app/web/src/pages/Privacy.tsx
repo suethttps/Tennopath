@@ -16,8 +16,8 @@ export default function Privacy() {
       <ul>
         <li>
           {t(
-            'Seu nome de usuário e a chave do app autenticador, para conferir o código de entrada. Se você entrar por link no e-mail, o e-mail no lugar deles.',
-            'Your username and the authenticator app key, to check your sign-in code. If you sign in with an email link, your email instead.',
+            'Só o que serve para você entrar: o e-mail, se entrar por link no e-mail, e o nome de usuário com a chave do app autenticador, se usar o app (para conferir o código). Se ligar os dois, guardamos os dois.',
+            'Only what lets you sign in: your email, if you sign in with an email link, and your username with the authenticator app key, if you use the app (to check the code). If you turn on both, we keep both.',
           )}
         </li>
         <li>

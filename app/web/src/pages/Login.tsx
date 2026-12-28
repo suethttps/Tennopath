@@ -1,14 +1,16 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
+import { ApiError } from '../api'
 import { LoginDialog } from '../components/Account'
 import { account } from '../lib/account'
 import { t } from '../lib/i18n'
 
-type Step = { at: 'ready' } | { at: 'checking' } | { at: 'done'; name: string } | { at: 'failed' }
+type Step = { at: 'ready' } | { at: 'checking' } | { at: 'done'; name: string; added: boolean } | { at: 'failed' } | { at: 'taken' }
 
 /**
- * `/login?token=...`: aonde o link do e-mail leva. Só entra com um clique, porque
- * antivírus de e-mail abrem os links sozinhos e gastariam o token.
+ * `/login?token=...`: aonde o link do e-mail leva (para entrar, ou para confirmar o e-mail
+ * novo de uma conta). Só entra com um clique, porque antivírus de e-mail abrem os links
+ * sozinhos e gastariam o token.
  */
 export default function Login() {
   const [params] = useSearchParams()
@@ -25,15 +27,41 @@ export default function Login() {
   const enter = async () => {
     setStep({ at: 'checking' })
     try {
-      setStep({ at: 'done', name: await account.verify(token) })
-    } catch {
-      setStep({ at: 'failed' })
+      setStep({ at: 'done', ...(await account.verify(token)) })
+    } catch (err) {
+      setStep(err instanceof ApiError && err.status === 409 ? { at: 'taken' } : { at: 'failed' })
     }
   }
 
   return (
     <section className="panel login-page">
-      {step.at === 'done' ? (
+      {step.at === 'done' && step.added ? (
+        <>
+          <h1>{t('E-mail confirmado', 'Email confirmed')}</h1>
+          <p>
+            {t(
+              `Agora ${step.name} também serve para entrar na sua conta: é só pedir o link no e-mail.`,
+              `${step.name} now also signs you in to your account: just ask for the email link.`,
+            )}
+          </p>
+          <Link className="btn" to="/arsenal">
+            {t('Ver meu progresso', 'See my progress')}
+          </Link>
+        </>
+      ) : step.at === 'taken' ? (
+        <>
+          <h1>{t('Esse e-mail já tem conta', 'This email already has an account')}</h1>
+          <p>
+            {t(
+              'Esse e-mail já entra em outra conta do Tennos Path, então não dá para pô-lo nesta. Use outro e-mail, ou entre na outra conta com ele.',
+              'This email already signs in to another Tennos Path account, so it cannot be added to this one. Use another email, or sign in to the other account with it.',
+            )}
+          </p>
+          <Link className="btn" to="/arsenal">
+            {t('Voltar', 'Back')}
+          </Link>
+        </>
+      ) : step.at === 'done' ? (
         <>
           <h1>{t('Pronto, você entrou', 'You are signed in')}</h1>
           <p>
