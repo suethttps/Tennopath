@@ -114,12 +114,12 @@ export function LoginDialog({ onClose }: { onClose: () => void }) {
       <p>
         {methods?.email
           ? t(
-              'Com uma conta, o que você marca fica igual no computador, no celular e em qualquer navegador. Sem senha: você entra com um link no e-mail ou com o código de um app autenticador no celular, e depois pode ligar os dois na mesma conta. O que já está marcado aqui entra na conta.',
-              'With an account, what you mark stays the same on your computer, phone and any browser. No password: you sign in with an email link or with the code from an authenticator app on your phone, and you can link both to the same account later. What is already marked here goes into the account.',
+              'Com uma conta, o que você marca fica igual no computador, no celular e em qualquer navegador. Sem senha: você entra com um link no e-mail ou com o código de um app autenticador no celular, e depois pode ligar os dois na mesma conta. Ao criar a conta, o que já está marcado aqui vai para ela. Ao entrar numa conta que já existe, este navegador passa a mostrar o progresso dela.',
+              'With an account, what you mark stays the same on your computer, phone and any browser. No password: you sign in with an email link or with the code from an authenticator app on your phone, and you can link both to the same account later. When you create the account, what is already marked here goes into it. When you sign in to an account that already exists, this browser shows its progress instead.',
             )
           : t(
-              'Com uma conta, o que você marca fica igual no computador, no celular e em qualquer navegador. Sem senha: você entra com o código de 6 dígitos de um app autenticador no celular (Google Authenticator, Microsoft Authenticator, Aegis, 2FAS…). O que já está marcado aqui entra na conta.',
-              'With an account, what you mark stays the same on your computer, phone and any browser. No password: you sign in with the 6-digit code from an authenticator app on your phone (Google Authenticator, Microsoft Authenticator, Aegis, 2FAS…). What is already marked here goes into the account.',
+              'Com uma conta, o que você marca fica igual no computador, no celular e em qualquer navegador. Sem senha: você entra com o código de 6 dígitos de um app autenticador no celular (Google Authenticator, Microsoft Authenticator, Aegis, 2FAS…). Ao criar a conta, o que já está marcado aqui vai para ela. Ao entrar numa conta que já existe, este navegador passa a mostrar o progresso dela.',
+              'With an account, what you mark stays the same on your computer, phone and any browser. No password: you sign in with the 6-digit code from an authenticator app on your phone (Google Authenticator, Microsoft Authenticator, Aegis, 2FAS…). When you create the account, what is already marked here goes into it. When you sign in to an account that already exists, this browser shows its progress instead.',
             )}
       </p>
       <NotWarframeAccount />

@@ -4,16 +4,18 @@
  * dispositivos. Uma conta pode ter as duas formas. Sem conta, nada muda: fica tudo no navegador.
  *
  * Sincronização: o servidor guarda o mesmo JSON do `localStorage` com uma `revision`.
+ * - Ao entrar numa conta que já existe, o progresso da conta substitui o deste navegador: o
+ *   que foi marcado sem conta não vai para ela. Só ao criar a conta o que está aqui sobe.
  * - Sem mudança local desde a última sincronização, o que vem do servidor substitui o local
  *   (assim desmarcar num dispositivo também desmarca nos outros).
- * - Com mudança local (primeiro login neste navegador, ou marcou offline), os dois se juntam
- *   com `mergeProgress` e ninguém perde o que marcou.
+ * - Com mudança local já com a conta aberta (marcou offline), os dois se juntam com
+ *   `mergeProgress` e ninguém perde o que marcou.
  * - Ao salvar, o servidor recusa (409) se outro dispositivo salvou antes: junta e tenta de novo.
  */
 import { useSyncExternalStore } from 'react'
 import { ApiError, request } from '../api'
 import { getLang } from './i18n'
-import { hasProgress, mergeProgress, parseProgress, progress, progressKey, type Progress } from './progress'
+import { emptyProgress, hasProgress, mergeProgress, parseProgress, progress, progressKey, type Progress } from './progress'
 
 export type SyncState = 'idle' | 'saving' | 'saved' | 'offline' | 'error'
 export type AccountState =
@@ -47,6 +49,11 @@ let again = false
 let lastPull = 0
 let listening = false
 let checking = false
+/**
+ * Acabou de entrar numa conta que já existia: a próxima resposta do servidor substitui o
+ * progresso daqui, sem juntar. Fica até essa resposta chegar (mesmo se a rede falhar).
+ */
+let replacing = false
 
 function set(next: AccountState) {
   state = next
@@ -85,6 +92,7 @@ function dirty(local: Progress): boolean {
 
 function signedOut() {
   clearTimeout(timer)
+  replacing = false
   writeSynced(null)
   set({ status: 'anon' })
 }
@@ -98,6 +106,13 @@ function failed(e: unknown) {
 /** Aplica o que o servidor tem e devolve se ainda falta mandar algo. */
 function absorb(remote: Remote): boolean {
   const me = signedName()!
+  if (replacing) {
+    replacing = false
+    const theirs = remote.data === null ? emptyProgress() : parseProgress(remote.data)
+    writeSynced({ name: me, revision: remote.revision, key: progressKey(theirs) })
+    if (progressKey(theirs) !== progressKey(progress.get())) progress.replace(theirs)
+    return false
+  }
   if (remote.data === null) return hasProgress(progress.get())
   const theirs = parseProgress(remote.data)
   const local = progress.get()
@@ -125,6 +140,8 @@ async function pull() {
 
 async function push() {
   if (state.status !== 'signed') return
+  // ainda não trouxe o progresso da conta: nada daqui sobe antes disso
+  if (replacing) return pull()
   if (busy) {
     again = true
     return
@@ -213,8 +230,14 @@ function info(i: AccountInfo): AccountInfo {
   return { name: i.name, email: i.email ?? null, username: i.username ?? null, totp: !!i.totp }
 }
 
-/** Entrou (por qualquer meio): junta o progresso daqui com o da conta. */
-async function entered(i: AccountInfo) {
+/**
+ * Entrou (por qualquer meio). Conta nova (`created`): o que está aqui sobe para ela. Conta
+ * que já existia: o progresso dela substitui o daqui. `same`: é a conta já aberta aqui.
+ */
+async function entered(i: AccountInfo, how: 'created' | 'login' | 'same') {
+  clearTimeout(timer)
+  replacing = how === 'login'
+  if (how !== 'same') writeSynced(null)
   set({ status: 'signed', sync: 'idle', ...info(i) })
   await pull()
   return i.name
@@ -246,7 +269,7 @@ export const account = {
       method: 'POST',
       body: JSON.stringify({ username, secret, code }),
     })
-    return entered(i)
+    return entered(i, 'created')
   },
   /** Entra com o nome de usuário e o código que o app mostra agora. */
   async totpLogin(username: string, code: string) {
@@ -254,20 +277,26 @@ export const account = {
       method: 'POST',
       body: JSON.stringify({ username, code }),
     })
-    return entered(i)
+    return entered(i, 'login')
   },
   /** Manda o link para o e-mail. */
   requestLink: (to: string) =>
     request<void>('/auth/login', { method: 'POST', body: JSON.stringify({ email: to, lang: getLang() }) }),
   /**
-   * Troca o token do link pela sessão e junta o progresso daqui com o da conta. `added`: o
-   * link era para pôr este e-mail numa conta que já existia.
+   * Troca o token do link pela sessão. `created`: a conta é nova e o que está aqui sobe para
+   * ela; senão o progresso da conta substitui o daqui. `added`: o link era para pôr este
+   * e-mail numa conta que já existia.
    */
   async verify(token: string) {
-    const i = await request<AccountInfo & { added?: boolean }>('/auth/verify', { method: 'POST', body: JSON.stringify({ token }) })
+    const i = await request<AccountInfo & { added?: boolean; created?: boolean }>('/auth/verify', {
+      method: 'POST',
+      body: JSON.stringify({ token }),
+    })
     // o e-mail entrou na conta já aberta aqui: a última sincronização continua valendo
-    if (i.added && state.status === 'signed' && state.username && state.username === i.username) changed(i)
-    return { name: await entered(i), added: !!i.added }
+    const same = !!i.added && state.status === 'signed' && !!state.username && state.username === i.username
+    if (same) changed(i)
+    const name = await entered(i, same ? 'same' : i.created ? 'created' : 'login')
+    return { name, added: !!i.added, created: !!i.created }
   },
   /** Manda o link que confirma o e-mail novo; ele só entra na conta quando o link é aberto. */
   addEmail: (to: string) =>
@@ -306,6 +335,7 @@ export const account = {
     again = false
     checking = false
     lastPull = 0
+    replacing = false
     state = { status: 'loading' }
   },
 }

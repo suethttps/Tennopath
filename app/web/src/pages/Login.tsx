@@ -5,7 +5,7 @@ import { LoginDialog } from '../components/Account'
 import { account } from '../lib/account'
 import { t } from '../lib/i18n'
 
-type Step = { at: 'ready' } | { at: 'checking' } | { at: 'done'; name: string; added: boolean } | { at: 'failed' } | { at: 'taken' }
+type Step = { at: 'ready' } | { at: 'checking' } | { at: 'done'; name: string; added: boolean; created: boolean } | { at: 'failed' } | { at: 'taken' }
 
 /**
  * `/login?token=...`: aonde o link do e-mail leva (para entrar, ou para confirmar o e-mail
@@ -65,10 +65,15 @@ export default function Login() {
         <>
           <h1>{t('Pronto, você entrou', 'You are signed in')}</h1>
           <p>
-            {t(
-              `Conectado como ${step.name}. O que estava marcado neste navegador foi juntado com a conta e agora aparece em todos os seus aparelhos.`,
-              `Signed in as ${step.name}. What was marked in this browser was merged into the account and now shows up on all your devices.`,
-            )}
+            {step.created
+              ? t(
+                  `Conta criada: ${step.name}. O que estava marcado neste navegador foi para a conta e agora aparece em todos os seus aparelhos.`,
+                  `Account created: ${step.name}. What was marked in this browser went into the account and now shows up on all your devices.`,
+                )
+              : t(
+                  `Conectado como ${step.name}. Este navegador agora mostra o progresso da sua conta.`,
+                  `Signed in as ${step.name}. This browser now shows your account's progress.`,
+                )}
           </p>
           <Link className="btn" to="/arsenal">
             {t('Ver meu progresso', 'See my progress')}
@@ -92,8 +97,8 @@ export default function Login() {
           <h1>{t('Entrar no Tennos Path', 'Sign in to Tennos Path')}</h1>
           <p>
             {t(
-              'Clique para entrar neste navegador. O que já está marcado aqui entra na sua conta.',
-              'Click to sign in on this browser. What is already marked here goes into your account.',
+              'Clique para entrar neste navegador. Se a conta for nova, o que já está marcado aqui vai para ela; se ela já existir, este navegador passa a mostrar o progresso dela.',
+              'Click to sign in on this browser. If the account is new, what is already marked here goes into it; if it already exists, this browser shows its progress instead.',
             )}
           </p>
           <button className="btn" disabled={step.at === 'checking'} onClick={() => void enter()}>

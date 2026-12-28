@@ -131,12 +131,12 @@ describe('Conta', () => {
     expect(sent).toEqual({ email: 'tenno@exemplo.com', lang: 'pt' })
   })
 
-  it('o link do e-mail entra com um clique e junta o progresso daqui', async () => {
+  it('o primeiro link do e-mail cria a conta com um clique e leva o progresso daqui', async () => {
     progress.setItem(VOLT, 'owned')
     let saved: unknown = null
     mockFetch({
       '/api/auth/me': () => ({ status: 401, body: {} }),
-      'POST /api/auth/verify': { name: 'tenno@exemplo.com' },
+      'POST /api/auth/verify': { name: 'tenno@exemplo.com', created: true },
       '/api/progress': { data: null, revision: 0 },
       'PUT /api/progress': (init: RequestInit | undefined) => {
         saved = JSON.parse(String(init?.body))
@@ -146,7 +146,7 @@ describe('Conta', () => {
     renderAt(`/login?token=${'a'.repeat(64)}`)
     fireEvent.click(await screen.findByRole('button', { name: 'Entrar' }))
     expect(await screen.findByRole('heading', { name: 'Pronto, você entrou' })).toBeInTheDocument()
-    expect(screen.getByText(/tenno@exemplo.com/)).toBeInTheDocument()
+    expect(screen.getByText(/Conta criada: tenno@exemplo.com/)).toBeInTheDocument()
     await waitFor(() => expect(saved).toMatchObject({ revision: 0, data: { items: { [VOLT]: 'owned' } } }))
     expect(screen.getByRole('button', { name: 'Conta' })).toBeInTheDocument()
   })
