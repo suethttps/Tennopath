@@ -4,6 +4,7 @@ import { api } from '../api'
 import { ItemDrawer, MasteryCard } from '../components/MasteryCard'
 import { Placeholder } from '../components/Icons'
 import { useAsync } from '../components/ui'
+import { breakdown, playerRank } from '../lib/breakdown'
 import { t, useLang } from '../lib/i18n'
 import { rankFromXp } from '../lib/mastery'
 import { byName, displayName } from '../lib/names'
@@ -144,7 +145,7 @@ export default function Landing() {
         </Link>
       </section>
 
-      {open && <ItemDrawer item={open} stats={open.buildable} xp={open.mastery_xp} status={p.items[open.unique_name]} mr={p.mr} onClose={() => setOpen(null)} />}
+      {open && <ItemDrawer item={open} stats={open.buildable} xp={open.mastery_xp} status={p.items[open.unique_name]} mr={data ? playerRank(data, p) : null} onClose={() => setOpen(null)} />}
     </div>
   )
 }
@@ -155,7 +156,7 @@ type OnOpen = (item: MasteryItem) => void
 function Demo({ items, catalog, onOpen }: { items: MasteryItem[]; catalog: MasteryCatalog; onOpen: OnOpen }) {
   const p = useProgress()
   if (items.length === 0) return null
-  const xp = catalog.items.reduce((sum, i) => (p.items[i.unique_name] === 'mastered' ? sum + i.mastery_xp : sum), 0)
+  const xp = breakdown(catalog, p).total
   const rank = rankFromXp(xp)
   return (
     <section className="panel demo" aria-label={t('Experimente', 'Try it')}>
@@ -171,7 +172,7 @@ function Demo({ items, catalog, onOpen }: { items: MasteryItem[]; catalog: Maste
       </span>
       <div className="grid-items demo-grid">
         {items.map((i) => (
-          <MasteryCard key={i.unique_name} item={i} xp={i.mastery_xp} status={p.items[i.unique_name]} mr={p.mr} onOpen={() => onOpen(i)} />
+          <MasteryCard key={i.unique_name} item={i} xp={i.mastery_xp} status={p.items[i.unique_name]} mr={rank.rank} onOpen={() => onOpen(i)} />
         ))}
       </div>
     </section>

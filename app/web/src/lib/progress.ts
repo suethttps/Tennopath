@@ -9,7 +9,7 @@ export type ItemStatus = 'owned' | 'mastered'
 
 export type Progress = {
   version: 1
-  /** MR atual no jogo, informado pelo jogador (para avisar itens bloqueados). */
+  /** The MR players used to type in. The site now works it out (`playerRank`); kept for old saves and backups. */
   mr: number | null
   /** uniqueName → status. Ausente = não tem. */
   items: Record<string, ItemStatus>
@@ -257,9 +257,6 @@ export const progress = {
     if (rank > 0) intrinsics[id] = rank
     else delete intrinsics[id]
     write({ ...current, intrinsics })
-  },
-  setMr(mr: number | null) {
-    write({ ...current, mr })
   },
   /** Mostrar ou esconder os itens dos pacotes de Fundador. */
   setFounders(founders: boolean) {

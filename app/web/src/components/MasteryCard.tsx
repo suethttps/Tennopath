@@ -16,6 +16,9 @@ import { WikiLink } from './WikiLink'
 
 type Props = { item: MasteryItem; xp: number; status: ItemStatus | undefined; mr: number | null }
 
+/** Needs a higher MR. What the player already has is never locked. */
+const isLocked = (item: MasteryItem, status: ItemStatus | undefined, mr: number | null) => !status && mr !== null && item.mastery_req > mr
+
 const int = (n: number) => formatStat(n, 'int')
 
 function VaultedBadge() {
@@ -28,7 +31,7 @@ function VaultedBadge() {
 
 /** Cartão de um item que dá maestria. `note` é uma linha extra (região ou update). */
 export function MasteryCard({ item, xp, status, mr, note, onOpen }: Props & { note?: string; onOpen: () => void }) {
-  const locked = mr != null && item.mastery_req > mr
+  const locked = isLocked(item, status, mr)
   const p = useProgress()
   const { done, total } = countParts(p, item)
   return (
@@ -91,7 +94,7 @@ export function ItemDrawer({
           </div>
           <h2>{displayName(item)}</h2>
           <div className="chips">
-            <span className={`chip${mr != null && item.mastery_req > mr ? ' warn' : ''}`}>MR {item.mastery_req}</span>
+            <span className={`chip${isLocked(item, status, mr) ? ' warn' : ''}`}>MR {item.mastery_req}</span>
             <span className="chip">{int(xp)} {t('XP de maestria', 'mastery XP')}</span>
             <span className="chip">Rank {item.max_rank ?? (item.category === 'necramech' ? 40 : 30)}</span>
             {item.market && (

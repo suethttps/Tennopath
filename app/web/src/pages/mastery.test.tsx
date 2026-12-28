@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { groupDrops } from '../components/Drops'
 import { STORAGE_KEY, progress } from '../lib/progress'
@@ -48,13 +48,14 @@ describe('Arsenal', () => {
   it('marca tenho/mestrado, soma o XP e salva no navegador', async () => {
     mockFetch({ '/api/mastery': catalog })
     renderAt('/arsenal')
-    const summary = await screen.findByRole('region', { name: 'Resumo' })
-    expect(within(summary).getByText('/4')).toBeInTheDocument()
+    await screen.findByRole('navigation', { name: 'Categorias' })
+    const line = await screen.findByRole('button', { name: /itens mestrados/ })
+    expect(line).toHaveTextContent('0/4 itens mestrados')
 
     fireEvent.click(screen.getByRole('button', { name: 'Mestrei Volt' }))
     // mestrado sai do filtro padrão "Falta mestrar"
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Detalhes de Volt' })).not.toBeInTheDocument())
-    expect(within(summary).getByText('6.000')).toBeInTheDocument()
+    expect(line).toHaveTextContent('1/4 itens mestrados≈ MR 1')
     expect(JSON.parse(localStorage.getItem(STORAGE_KEY)!).items).toEqual({ '/Lotus/Powersuits/Volt/Volt': 'mastered' })
 
     fireEvent.click(screen.getByRole('button', { name: 'Tenho Braton' }))
@@ -80,24 +81,29 @@ describe('Arsenal', () => {
     progress.reload()
     mockFetch({ '/api/mastery': catalog })
     renderAt('/arsenal')
-    const summary = await screen.findByRole('region', { name: 'Resumo' })
-    expect(within(summary).getByText('9.198')).toBeInTheDocument() // 6000 + 24 + 174 + 3000
+    await screen.findByRole('navigation', { name: 'Categorias' })
+    const line = await screen.findByRole('button', { name: /itens mestrados/ })
+    fireEvent.click(line)
+    expect(screen.getByRole('dialog', { name: 'Pontos de maestria' })).toHaveTextContent('9.198 XP') // 6000 + 24 + 174 + 3000
     expect(screen.getByRole('link', { name: /^Mapa normal/ })).toHaveTextContent('1/2')
     expect(screen.getByRole('link', { name: /^Steel Path/ })).toHaveTextContent('2/2')
     expect(screen.getByRole('link', { name: /^Intrínsecos/ })).toHaveTextContent('2/90')
   })
 
   it('filtra por categoria, busca, ordena e marca itens acima do MR', async () => {
-    mockFetch({ '/api/mastery': catalog })
+    const points = (id: string, mastery_xp: number) => ({ ...catalog.items[0]!, unique_name: `/Lotus/Test/${id}`, name: id, name_en: id, category: 'warframe', mastery_xp })
+    mockFetch({ '/api/mastery': { ...catalog, items: [...catalog.items, points('Mr12', 360_000), points('Mr13', 62_500)] } })
     renderAt('/arsenal')
-    await screen.findByRole('region', { name: 'Resumo' })
+    await screen.findByRole('navigation', { name: 'Categorias' })
     fireEvent.click(screen.getByRole('button', { name: /^Primárias/ }))
     expect(screen.queryByRole('button', { name: 'Detalhes de Volt' })).not.toBeInTheDocument()
     expect(within(card('Kuva Bramma')).getByText('Primária · 4.000 XP')).toBeInTheDocument()
 
-    fireEvent.change(screen.getByLabelText('Meu MR no jogo'), { target: { value: '8' } })
+    // the MR comes from what is marked: MR 12 (360.000 XP) still locks it, MR 13 does not
+    act(() => progress.setItem('/Lotus/Test/Mr12', 'mastered'))
     expect(within(card('Kuva Bramma')).getByText('MR 13')).toBeInTheDocument()
-    expect(progress.get().mr).toBe(8)
+    act(() => progress.setItem('/Lotus/Test/Mr13', 'mastered'))
+    expect(within(card('Kuva Bramma')).queryByText('MR 13')).not.toBeInTheDocument()
 
     fireEvent.change(screen.getByLabelText('Ordenar'), { target: { value: 'xp' } })
     const names = screen.getAllByRole('button', { name: /^Detalhes de/ }).map((b) => b.getAttribute('aria-label'))

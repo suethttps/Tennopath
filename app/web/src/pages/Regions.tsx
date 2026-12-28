@@ -7,6 +7,7 @@ import { GroupButton, tallyItems } from '../components/GroupButton'
 import { ItemDrawer, MasteryCard } from '../components/MasteryCard'
 import { categoryLabel } from '../components/labels'
 import { AsyncView, useAsync } from '../components/ui'
+import { playerRank } from '../lib/breakdown'
 import { t, tr, useLang } from '../lib/i18n'
 import { byName, matchesName } from '../lib/names'
 import { useProgress } from '../lib/progress'
@@ -47,8 +48,10 @@ export default function Regions({ by }: { by: By }) {
   )
 }
 
-function RegionBoard({ by, catalog: { items, updates } }: { by: By; catalog: MasteryCatalog }) {
+function RegionBoard({ by, catalog }: { by: By; catalog: MasteryCatalog }) {
+  const { items, updates } = catalog
   const p = useProgress()
+  const mr = useMemo(() => playerRank(catalog, p), [catalog, p])
   const lang = useLang()
   // na URL, para dar para voltar e compartilhar a escolha
   const [params, setParams] = useSearchParams()
@@ -197,7 +200,7 @@ function RegionBoard({ by, catalog: { items, updates } }: { by: By; catalog: Mas
                 item={i}
                 xp={i.mastery_xp}
                 status={p.items[i.unique_name]}
-                mr={p.mr}
+                mr={mr}
                 onOpen={() => setOpen(i)}
                 // o outro lado do cruzamento: na região, o update; no update, a região
                 note={by === 'update' ? i.regions.slice(0, 3).map(regionLabel).join(', ') : updateName.get(i.update ?? '')}
@@ -235,7 +238,7 @@ function RegionBoard({ by, catalog: { items, updates } }: { by: By; catalog: Mas
           item={open}
           xp={open.mastery_xp}
           status={p.items[open.unique_name]}
-          mr={p.mr}
+          mr={mr}
           stats={open.buildable}
           chips={[...(open.update ? [updateName.get(open.update) ?? open.update] : []), ...open.regions.map(regionLabel)]}
           onClose={() => setOpen(null)}

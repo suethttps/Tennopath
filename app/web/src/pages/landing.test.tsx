@@ -48,8 +48,10 @@ describe('Página inicial', () => {
     expect(headline()).toBeInTheDocument()
 
     fireEvent.click(screen.getAllByRole('link', { name: 'Começar agora' })[0])
-    const summary = await screen.findByRole('region', { name: 'Resumo' })
-    expect(within(summary).getByText('6.000')).toBeInTheDocument()
+    await screen.findByRole('navigation', { name: 'Categorias' })
+    const line = await screen.findByRole('button', { name: /itens mestrados/ })
+    fireEvent.click(line)
+    expect(screen.getByRole('dialog', { name: 'Pontos de maestria' })).toHaveTextContent('6.000 XP')
   })
 
   it('mostra o exemplo de drops, os planetas e o último update', async () => {
@@ -67,7 +69,7 @@ describe('Página inicial', () => {
     progress.reload()
     mockFetch({ '/api/mastery': catalog })
     renderAt('/')
-    expect(await screen.findByRole('region', { name: 'Resumo' })).toBeInTheDocument()
+    expect(await screen.findByRole('navigation', { name: 'Categorias' })).toBeInTheDocument()
     expect(headline()).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('link', { name: 'Sobre o site' }))
     expect(headline()).toBeInTheDocument()

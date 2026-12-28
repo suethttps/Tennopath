@@ -6,8 +6,8 @@ import { t } from '../lib/i18n'
 type Props = {
   title: string
   alert?: boolean
-  /** `sheet`: folha que sobe de baixo, com um X (as listas e o menu "Mais" no celular). */
-  variant?: 'dialog' | 'sheet'
+  /** `sheet`: folha que sobe de baixo, com um X (as listas e o menu "Mais" no celular). `wide`: larga, também com o X. */
+  variant?: 'dialog' | 'sheet' | 'wide'
   onClose: () => void
   children: ReactNode
 }
@@ -48,20 +48,20 @@ export function Modal({ title, alert = false, variant = 'dialog', onClose, child
   }
 
   return createPortal(
-    <div className={`modal-backdrop${variant === 'sheet' ? ' sheet-backdrop' : ''}`} onClick={(e) => {
+    <div className={`modal-backdrop${variant === 'dialog' ? '' : ` ${variant}-backdrop`}`} onClick={(e) => {
         e.stopPropagation()
         if (e.target === e.currentTarget) onClose()
       }} onKeyDown={onKeyDown}>
       <div
         ref={box}
-        className={`modal panel${variant === 'sheet' ? ' sheet' : ''}`}
+        className={`modal panel${variant === 'dialog' ? '' : ` ${variant}`}`}
         tabIndex={-1}
         role={alert ? 'alertdialog' : 'dialog'}
         aria-modal="true"
         aria-labelledby={`${id}-title`}
         aria-describedby={`${id}-body`}
       >
-        {variant === 'sheet' ? (
+        {variant !== 'dialog' ? (
           // título e X presos no topo enquanto a lista rola
           <div className="sheet-head">
             <h2 id={`${id}-title`}>{title}</h2>
