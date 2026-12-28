@@ -71,8 +71,9 @@ on the next deploy. Until they are set, the site works but asking for the link a
 `502`.
 
 Gmail rejects mail from a domain without SPF or DKIM (`550 5.7.26`). Leave `AUTH_EMAIL`
-off until the sending domain has both in DNS: an SPF `TXT` with the SMTP server's IP and
-the DKIM key the SMTP panel generates, plus a DMARC record.
+off until the sending domain has one of them in DNS. The check is on the sender's own
+domain, `tennopath.customshop.com.br`, not the parent one: an SPF `TXT` there with the
+SMTP server's IP, ideally the DKIM key the SMTP panel generates too, plus a DMARC record.
 
 ## Setting up a server (once)
 

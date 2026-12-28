@@ -42,9 +42,9 @@ straight from the database: each service owns its data.
 
 The **back** reads the catalog (warframes, weapons, mods and drops) from data_warframe
 over HTTP and serves it to the front. It also holds the optional **accounts** in the
-Postgres `app` schema: signing in with an authenticator app code (or an emailed magic
-link, when `AUTH_EMAIL=on`; Mailpit in development) and keeping the player's progress
-the same on every device.
+Postgres `app` schema: signing in with an emailed magic link (when `AUTH_EMAIL=on`;
+Mailpit in development) or an authenticator app code, either or both on the same
+account, and keeping the player's progress the same on every device.
 
 Production is described in [deploy.md](deploy.md).
 
@@ -167,13 +167,19 @@ Each project takes care of its own artifacts. A new service in `api/` must bring
   goes to the server.
 - **Optional account:** `src/lib/account.ts` follows the session and syncs progress with
   the back. The account is never the Warframe one, and the sign-in dialog says so.
-  - **Sign in:** *Sign in* at the top opens two tabs. *Create account* picks a username,
-    shows the QR code (and the key, to type in) for the authenticator app, and creates
-    the account with the first 6-digit code. *Sign in* takes the username and the code
-    the app shows. When the back reports email as on (`/api/auth/methods`), the dialog
-    also offers the email link, which leads to `/login` (`src/pages/Login.tsx`). That
+  - **Sign in:** *Sign in* at the top opens on *Email* when the back reports email as on
+    (`/api/auth/methods`), with *Authenticator app* as the other tab; with email off, only
+    the app is offered. The email link leads to `/login` (`src/pages/Login.tsx`). That
     page only signs in on a click, because email scanners open links on their own and
-    would use up the token. It also removes the token from the address.
+    would use up the token. It also removes the token from the address. Under
+    *Authenticator app*, *Create account* picks a username, shows the QR code (and the
+    key, to type in) and creates the account with the first 6-digit code; *Sign in*
+    takes the username and the code the app shows.
+  - **Ways to sign in:** the *Your account* dialog lists email and the authenticator app.
+    The missing one can be added: an email only joins the account once its confirmation
+    link is opened (the same `/login` page says *Email confirmed*, or that the email
+    already belongs to another account), and the app is turned on with a username and
+    the first code. With both on, either can be removed.
   - **Sync:** the server keeps the same JSON as `localStorage`, with a `revision`. With no
     local change since the last sync (`tennospath:sync:v1`), the server's copy replaces
     the local one, so unmarking on one device unmarks on the others. With local changes
@@ -272,7 +278,13 @@ Each project takes care of its own artifacts. A new service in `api/` must bring
 - `src/routes.rs`: the routes, all under the `/api` prefix. The old editor's `builds`
   table is dropped by the `0002_remove_builds.sql` migration.
 - `src/account.rs`: accounts, sessions and the saved progress (`0003_accounts.sql`,
-  `0004_totp.sql`).
+  `0004_totp.sql`, `0005_link_methods.sql`).
+  - **Both ways on one account:** an account has an email, a username with a TOTP
+    secret, or both (a `CHECK` in the database). Adding an email sends a link whose
+    token carries the account's id (`login_tokens.account_id`); opening it sets the
+    email, unless another account already has it (`409`, decided only then, so asking
+    does not reveal whether an email has an account). Removing a way only works while
+    the other one is on.
   - **Authenticator app (TOTP):** `src/totp.rs` follows RFC 6238 (HMAC-SHA1, 6 digits,
     30 seconds, one step of clock drift either way), the format every authenticator app
     reads. The setup route generates a random 20-byte secret and the QR code (SVG) but
@@ -311,10 +323,15 @@ Each project takes care of its own artifacts. A new service in `api/` must bring
 | POST | `/api/auth/totp/register` | `{username, secret, code}`: creates the account if the code matches, and signs in (`{name}` + cookie) |
 | POST | `/api/auth/totp/login` | `{username, code}`: signs in (`{name}` + cookie; `400` wrong or reused code; `429` too many wrong codes) |
 | POST | `/api/auth/login` | `{email, lang}`: emails the sign-in link (`204`; `429` too many requests; `502` SMTP down; `404` with `AUTH_EMAIL=off`) |
-| POST | `/api/auth/verify` | `{token}`: exchanges the link's token for the session cookie, returns `{name}` |
-| GET | `/api/auth/me` | `{name}` of the session (username or email), or `401` |
+| POST | `/api/auth/verify` | `{token}`: exchanges the link's token for the session cookie, returns the account like `/me` (plus `added: true` when the link confirmed an email for an existing account; `409` when that email is another account's) |
+| GET | `/api/auth/me` | `{name, email, username, totp}` of the session (`name`: the email, or else the username), or `401` |
 | POST | `/api/auth/logout` | Ends this session |
 | DELETE | `/api/account` | Deletes the account, its progress and every session |
+| POST | `/api/account/email` | `{email, lang}`: emails a link that adds this email to the signed-in account (`204`; `404` with `AUTH_EMAIL=off`) |
+| DELETE | `/api/account/email` | Removes the email, if the account also has the app (`409` otherwise); returns the account |
+| POST | `/api/account/totp/setup` | `{username}`: like `/api/auth/totp/setup`, for the signed-in account (`409` taken, or the app is already on) |
+| POST | `/api/account/totp` | `{username, secret, code}`: turns the app on if the code matches; returns the account |
+| DELETE | `/api/account/totp` | Removes the app and the username, if the account also has an email (`409` otherwise); returns the account |
 | GET | `/api/progress` | `{data, revision}`; nothing saved yet = `{data: null, revision: 0}` |
 | PUT | `/api/progress` | `{data, revision}`: saves if `revision` is still the latest, otherwise `409` with the server's copy |
 
