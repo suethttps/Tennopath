@@ -126,8 +126,9 @@ production the deploy writes `https://<DEPLOY_DOMAIN>` to the server's `.env`.
 authenticator app. With it off, `/api/auth/login` and `/api/auth/verify` answer `404`
 and the sign-in dialog does not offer email (it asks `/api/auth/methods`). Development
 turns it on in `mise.toml`, since the link goes to Mailpit. In production it comes from
-the `AUTH_EMAIL` variable of the `producao` environment: only turn it on once the sending
-domain passes SPF and DKIM, or Gmail rejects the emails.
+the `AUTH_EMAIL` variable of the `producao` environment, which is `on` now that
+`tennopath.customshop.com.br` passes SPF. Turn it off if the sending domain ever stops
+passing SPF or DKIM, or Gmail rejects the emails.
 
 ### `SMTP_HOST` / `SMTP_PORT` / `SMTP_TLS` / `SMTP_USER` / `SMTP_PASSWORD`
 
