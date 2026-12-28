@@ -70,10 +70,14 @@ See [environment-variables.md](environment-variables.md). Changing them takes ef
 on the next deploy. Until they are set, the site works but asking for the link answers
 `502`.
 
-Gmail rejects mail from a domain without SPF or DKIM (`550 5.7.26`). Leave `AUTH_EMAIL`
-off until the sending domain has one of them in DNS. The check is on the sender's own
+Gmail rejects mail from a domain without SPF or DKIM (`550 5.7.26`). Production has
+`AUTH_EMAIL=on`; turn it off if the sending domain loses both of them in DNS. The check is on the sender's own
 domain, `tennopath.customshop.com.br`, not the parent one: an SPF `TXT` there with the
 SMTP server's IP, ideally the DKIM key the SMTP panel generates too, plus a DMARC record.
+
+When editing these records, keep the `A` record of `tennopath` (the server's IP, DNS
+only). Without it the site goes down and the deploy fails at "Conferir o site público"
+with `Could not resolve host`, even though the server itself was updated.
 
 ## Setting up a server (once)
 
