@@ -180,10 +180,13 @@ Each project takes care of its own artifacts. A new service in `api/` must bring
     link is opened (the same `/login` page says *Email confirmed*, or that the email
     already belongs to another account), and the app is turned on with a username and
     the first code. With both on, either can be removed.
-  - **Sync:** the server keeps the same JSON as `localStorage`, with a `revision`. With no
+  - **Sync:** the server keeps the same JSON as `localStorage`, with a `revision`.
+    Creating an account (`created: true` from the back) takes what this browser has marked
+    into it. Signing in to an account that already exists never does: its progress
+    replaces this browser's, even when the account has nothing saved. After that, with no
     local change since the last sync (`tennospath:sync:v1`), the server's copy replaces
     the local one, so unmarking on one device unmarks on the others. With local changes
-    (first sign-in on a browser, or marks made offline) both are joined by
+    made while signed in (marks made offline) both are joined by
     `mergeProgress`: mastered beats owned, sets are joined, the highest intrinsic rank and
     MR stay. Changes are saved one second later. If another device saved first, the back
     answers `409` with its copy, and the site joins them and tries again.
@@ -320,10 +323,10 @@ Each project takes care of its own artifacts. A new service in `api/` must bring
 | GET | `/api/mastery` | The items that give mastery, with parts, update and regions, and the star chart missions (`nodes`) |
 | GET | `/api/auth/methods` | `{email, totp}`: which ways to sign in are on |
 | POST | `/api/auth/totp/setup` | `{username}`: checks the name is free and returns `{username, secret, uri, qr}` (`409` taken) |
-| POST | `/api/auth/totp/register` | `{username, secret, code}`: creates the account if the code matches, and signs in (`{name}` + cookie) |
+| POST | `/api/auth/totp/register` | `{username, secret, code}`: creates the account if the code matches, and signs in (`{name}` + `created: true` + cookie) |
 | POST | `/api/auth/totp/login` | `{username, code}`: signs in (`{name}` + cookie; `400` wrong or reused code; `429` too many wrong codes) |
 | POST | `/api/auth/login` | `{email, lang}`: emails the sign-in link (`204`; `429` too many requests; `502` SMTP down; `404` with `AUTH_EMAIL=off`) |
-| POST | `/api/auth/verify` | `{token}`: exchanges the link's token for the session cookie, returns the account like `/me` (plus `added: true` when the link confirmed an email for an existing account; `409` when that email is another account's) |
+| POST | `/api/auth/verify` | `{token}`: exchanges the link's token for the session cookie, returns the account like `/me` (plus `created: true` when the link made a new account, or `added: true` when it confirmed an email for an existing account; `409` when that email is another account's) |
 | GET | `/api/auth/me` | `{name, email, username, totp}` of the session (`name`: the email, or else the username), or `401` |
 | POST | `/api/auth/logout` | Ends this session |
 | DELETE | `/api/account` | Deletes the account, its progress and every session |
