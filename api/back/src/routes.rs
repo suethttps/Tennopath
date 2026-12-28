@@ -55,6 +55,15 @@ pub fn router(state: AppState) -> Router {
                 .route("/auth/logout", post(account::logout))
                 .route("/account", delete(account::delete_account))
                 .route(
+                    "/account/email",
+                    post(account::add_email).delete(account::remove_email),
+                )
+                .route("/account/totp/setup", post(account::add_totp_setup))
+                .route(
+                    "/account/totp",
+                    post(account::add_totp).delete(account::remove_totp),
+                )
+                .route(
                     "/progress",
                     get(account::get_progress).put(account::put_progress),
                 )

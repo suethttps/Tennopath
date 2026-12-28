@@ -876,3 +876,270 @@ async fn apagar_conta_do_autenticador(_: PgPoolOptions, opts: PgConnectOptions) 
     assert_eq!(r.status, StatusCode::BAD_REQUEST);
     register(&site, "some", None).await;
 }
+
+// ---------- as duas formas na mesma conta ----------
+
+#[sqlx::test(migrations = false)]
+async fn conta_do_autenticador_ganha_email(_: PgPoolOptions, opts: PgConnectOptions) {
+    let site = site(opts, MemoryMailer::default(), "http://localhost:5173").await;
+    let (secret, cookie) = register(&site, "tenno", None).await;
+    let r = call(&site.app, "GET", "/api/auth/me", Some(&cookie), None, None).await;
+    assert_eq!(
+        r.body,
+        json!({ "name": "tenno", "email": null, "username": "tenno", "totp": true })
+    );
+
+    // só pedir não muda a conta: o e-mail entra quando o link é aberto
+    let r = call(
+        &site.app,
+        "POST",
+        "/api/account/email",
+        Some(&cookie),
+        Some(json!({ "email": "Tenno@B.com", "lang": "pt" })),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT);
+    assert!(
+        site.mailer.sent.lock().unwrap()[0]
+            .subject
+            .contains("Confirme seu e-mail")
+    );
+    let r = call(&site.app, "GET", "/api/auth/me", Some(&cookie), None, None).await;
+    assert_eq!(r.body["email"], Value::Null);
+
+    let r = call(
+        &site.app,
+        "POST",
+        "/api/auth/verify",
+        None,
+        Some(json!({ "token": last_token(&site) })),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(r.body["added"], true);
+    assert_eq!(r.body["name"], "tenno@b.com");
+    assert_eq!(r.body["username"], "tenno");
+
+    // agora entra pelos dois caminhos, na mesma conta
+    let by_email = sign_in(&site, "tenno@b.com").await;
+    let r = call(
+        &site.app,
+        "GET",
+        "/api/auth/me",
+        Some(&by_email),
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(
+        (r.body["username"].as_str(), r.body["totp"].as_bool()),
+        (Some("tenno"), Some(true))
+    );
+    let r = totp_login(&site, "tenno", &code_for(&secret, 1), None).await;
+    assert_eq!(r.status, StatusCode::OK);
+    let accounts: i64 = sqlx::query_scalar("SELECT count(*) FROM app.accounts")
+        .fetch_one(&site.pool)
+        .await
+        .unwrap();
+    assert_eq!(accounts, 1);
+
+    // tira o app: sobra o e-mail, e o nome fica livre
+    let r = call(
+        &site.app,
+        "DELETE",
+        "/api/account/totp",
+        Some(&cookie),
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK);
+    assert_eq!(
+        r.body,
+        json!({ "name": "tenno@b.com", "email": "tenno@b.com", "username": null, "totp": false })
+    );
+    let r = totp_login(&site, "tenno", &code_for(&secret, -1), None).await;
+    assert_eq!(r.status, StatusCode::BAD_REQUEST);
+    // e o e-mail, agora o único, não sai
+    let r = call(
+        &site.app,
+        "DELETE",
+        "/api/account/email",
+        Some(&cookie),
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::CONFLICT);
+    let r = call(
+        &site.app,
+        "DELETE",
+        "/api/account/totp",
+        Some(&cookie),
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::CONFLICT);
+}
+
+#[sqlx::test(migrations = false)]
+async fn conta_do_email_ganha_autenticador(_: PgPoolOptions, opts: PgConnectOptions) {
+    let site = site(opts, MemoryMailer::default(), "http://localhost:5173").await;
+    register(&site, "ocupado", None).await;
+    let cookie = sign_in(&site, "a@b.com").await;
+    let setup = |name: &str| {
+        call(
+            &site.app,
+            "POST",
+            "/api/account/totp/setup",
+            Some(&cookie),
+            Some(json!({ "username": name })),
+            None,
+        )
+    };
+    assert_eq!(setup("Ocupado").await.status, StatusCode::CONFLICT);
+    assert_eq!(setup("a").await.status, StatusCode::BAD_REQUEST);
+    let r = setup("Novo_Nome").await;
+    assert_eq!(r.status, StatusCode::OK);
+    assert_eq!(r.body["username"], "novo_nome");
+    let secret = r.body["secret"].as_str().unwrap().to_string();
+
+    let confirm = |code: String| {
+        call(
+            &site.app,
+            "POST",
+            "/api/account/totp",
+            Some(&cookie),
+            Some(json!({ "username": "novo_nome", "secret": secret, "code": code })),
+            None,
+        )
+    };
+    assert_eq!(
+        confirm("000000".into()).await.status,
+        StatusCode::BAD_REQUEST
+    );
+    let r = confirm(code_for(&secret, 0)).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(
+        r.body,
+        json!({ "name": "a@b.com", "email": "a@b.com", "username": "novo_nome", "totp": true })
+    );
+    // o código usado para ligar não entra; o próximo, sim
+    let r = totp_login(&site, "novo_nome", &code_for(&secret, 0), None).await;
+    assert_eq!(r.status, StatusCode::BAD_REQUEST);
+    let r = totp_login(&site, "novo_nome", &code_for(&secret, 1), None).await;
+    assert_eq!(r.status, StatusCode::OK);
+    assert_eq!(r.body["email"], "a@b.com");
+    // não liga duas vezes
+    assert_eq!(setup("outro_nome").await.status, StatusCode::CONFLICT);
+
+    // tira o e-mail: entra só pelo app
+    let r = call(
+        &site.app,
+        "DELETE",
+        "/api/account/email",
+        Some(&cookie),
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK);
+    assert_eq!(r.body["name"], "novo_nome");
+    let r = call(&site.app, "GET", "/api/auth/me", Some(&cookie), None, None).await;
+    assert_eq!(r.body["email"], Value::Null);
+    // entrar pelo e-mail agora cria outra conta, vazia
+    sign_in(&site, "a@b.com").await;
+    let accounts: i64 = sqlx::query_scalar("SELECT count(*) FROM app.accounts")
+        .fetch_one(&site.pool)
+        .await
+        .unwrap();
+    assert_eq!(accounts, 3);
+}
+
+#[sqlx::test(migrations = false)]
+async fn email_de_outra_conta_nao_entra(_: PgPoolOptions, opts: PgConnectOptions) {
+    let site = site(opts, MemoryMailer::default(), "http://localhost:5173").await;
+    sign_in(&site, "dono@b.com").await;
+    let (_, cookie) = register(&site, "tenno", None).await;
+    let r = call(
+        &site.app,
+        "POST",
+        "/api/account/email",
+        Some(&cookie),
+        Some(json!({ "email": "dono@b.com" })),
+        None,
+    )
+    .await;
+    // responde igual: quem pediu não descobre se o e-mail tem conta
+    assert_eq!(r.status, StatusCode::NO_CONTENT);
+    let r = call(
+        &site.app,
+        "POST",
+        "/api/auth/verify",
+        None,
+        Some(json!({ "token": last_token(&site) })),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::CONFLICT);
+    let r = call(&site.app, "GET", "/api/auth/me", Some(&cookie), None, None).await;
+    assert_eq!(r.body["email"], Value::Null);
+
+    // sem sessão não dá para pôr nada, e com o e-mail desligado também não
+    for (uri, body) in [
+        ("/api/account/email", json!({ "email": "x@b.com" })),
+        ("/api/account/totp/setup", json!({ "username": "xyz" })),
+    ] {
+        let r = call(&site.app, "POST", uri, None, Some(body), None).await;
+        assert_eq!(r.status, StatusCode::UNAUTHORIZED, "{uri}");
+    }
+    let off = site_with_pool(&site, false);
+    let r = call(
+        &off,
+        "POST",
+        "/api/account/email",
+        Some(&cookie),
+        Some(json!({ "email": "x@b.com" })),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+}
+
+#[sqlx::test(migrations = false)]
+async fn apagar_conta_leva_o_link_pendente(_: PgPoolOptions, opts: PgConnectOptions) {
+    let site = site(opts, MemoryMailer::default(), "http://localhost:5173").await;
+    let (_, cookie) = register(&site, "tenno", None).await;
+    call(
+        &site.app,
+        "POST",
+        "/api/account/email",
+        Some(&cookie),
+        Some(json!({ "email": "a@b.com" })),
+        None,
+    )
+    .await;
+    let token = last_token(&site);
+    call(
+        &site.app,
+        "DELETE",
+        "/api/account",
+        Some(&cookie),
+        None,
+        None,
+    )
+    .await;
+    let r = call(
+        &site.app,
+        "POST",
+        "/api/auth/verify",
+        None,
+        Some(json!({ "token": token })),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::BAD_REQUEST);
+}
