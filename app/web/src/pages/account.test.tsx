@@ -1,6 +1,6 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { account } from '../lib/account'
+import { account, SYNC_KEY } from '../lib/account'
 import { progress } from '../lib/progress'
 import { mockFetch } from '../test/fetch'
 import { renderAt } from '../test/render'
@@ -41,7 +41,7 @@ describe('Conta', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Entrar' }))
     const dialog = within(screen.getByRole('dialog', { name: 'Entrar para sincronizar' }))
     expect(dialog.getByText(/separada da sua conta Warframe/)).toBeInTheDocument()
-    fireEvent.click(dialog.getByRole('tab', { name: 'Criar conta' }))
+    fireEvent.click(await dialog.findByRole('tab', { name: 'Criar conta' }))
 
     fireEvent.change(dialog.getByLabelText('Nome de usuário'), { target: { value: 'usado' } })
     fireEvent.click(dialog.getByRole('button', { name: 'Continuar' }))
@@ -90,18 +90,19 @@ describe('Conta', () => {
       fireEvent.change(dialog.getByLabelText('Código de 6 dígitos do app'), { target: { value: '000000' } })
       fireEvent.submit(dialog.getByLabelText('Código de 6 dígitos do app').closest('form')!)
     }
+    await dialog.findByLabelText('Nome de usuário')
     submit()
     expect(await dialog.findByText(/Usuário ou código incorreto/)).toBeInTheDocument()
     expect(dialog.getByLabelText('Código de 6 dígitos do app')).toHaveValue('')
     // sem e-mail ligado no servidor, a opção nem aparece
-    expect(dialog.queryByRole('button', { name: /link no e-mail/ })).not.toBeInTheDocument()
+    expect(dialog.queryByRole('tab', { name: 'E-mail' })).not.toBeInTheDocument()
     submit()
     expect(await dialog.findByText(/Muitos códigos errados/)).toBeInTheDocument()
     submit()
     expect(await screen.findByRole('button', { name: 'Conta' })).toBeInTheDocument()
   })
 
-  it('com o e-mail ligado no servidor, ainda dá para pedir o link', async () => {
+  it('com o e-mail ligado no servidor, o e-mail vem primeiro', async () => {
     let sent: unknown = null
     let calls = 0
     mockFetch({
@@ -116,7 +117,12 @@ describe('Conta', () => {
     renderAt('/privacy')
     fireEvent.click(await screen.findByRole('button', { name: 'Entrar' }))
     const dialog = within(screen.getByRole('dialog', { name: 'Entrar para sincronizar' }))
-    fireEvent.click(await dialog.findByRole('button', { name: 'Prefere entrar com um link no e-mail?' }))
+    expect(await dialog.findByRole('tab', { name: 'E-mail' })).toHaveAttribute('aria-selected', 'true')
+    // o app autenticador continua a um clique
+    fireEvent.click(dialog.getByRole('tab', { name: 'App autenticador' }))
+    expect(dialog.getByLabelText('Nome de usuário')).toBeInTheDocument()
+    expect(dialog.getByRole('tab', { name: 'Criar conta' })).toBeInTheDocument()
+    fireEvent.click(dialog.getByRole('tab', { name: 'E-mail' }))
     fireEvent.change(dialog.getByLabelText('Seu e-mail'), { target: { value: 'tenno@exemplo.com' } })
     fireEvent.click(dialog.getByRole('button', { name: 'Mandar link' }))
     expect(await dialog.findByText(/Muitos pedidos seguidos/)).toBeInTheDocument()
@@ -184,6 +190,93 @@ describe('Conta', () => {
     fireEvent.click(confirm.getByRole('button', { name: 'Apagar conta' }))
     expect(await screen.findByRole('button', { name: 'Entrar' })).toBeInTheDocument()
     expect(deleted).toBe(true)
+  })
+
+  it('conta do app ganha e-mail: manda o link de confirmação', async () => {
+    let sent: unknown = null
+    mockFetch({
+      '/api/auth/me': { name: 'tenno_01', email: null, username: 'tenno_01', totp: true },
+      '/api/auth/methods': { email: true, totp: true },
+      '/api/progress': { data: null, revision: 0 },
+      'POST /api/account/email': (init: RequestInit | undefined) => {
+        sent = JSON.parse(String(init?.body))
+        return { status: 204 }
+      },
+    })
+    renderAt('/privacy')
+    fireEvent.click(await screen.findByRole('button', { name: 'Conta' }))
+    const dialog = within(screen.getByRole('dialog', { name: 'Sua conta' }))
+    const methods = within(dialog.getByRole('region', { name: 'Formas de entrar' }))
+    expect(methods.getByText('Ligado · usuário tenno_01')).toBeInTheDocument()
+    // com uma forma só, não dá para tirar
+    expect(methods.queryByRole('button', { name: 'Tirar' })).not.toBeInTheDocument()
+    fireEvent.click(await methods.findByRole('button', { name: 'Adicionar' }))
+    fireEvent.change(methods.getByLabelText('Seu e-mail'), { target: { value: 'tenno@b.com' } })
+    fireEvent.click(methods.getByRole('button', { name: 'Mandar link de confirmação' }))
+    expect(await methods.findByText(/Mandamos um link para tenno@b.com/)).toBeInTheDocument()
+    expect(sent).toEqual({ email: 'tenno@b.com', lang: 'pt' })
+  })
+
+  it('conta do e-mail liga o app e depois tira o e-mail', async () => {
+    progress.setItem(VOLT, 'owned')
+    mockFetch({
+      '/api/auth/me': { name: 'a@b.com', email: 'a@b.com', username: null, totp: false },
+      '/api/auth/methods': { email: true, totp: true },
+      '/api/progress': { data: null, revision: 0 },
+      'PUT /api/progress': { revision: 1 },
+      'POST /api/account/totp/setup': { username: 'tenno_01', secret: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567', uri: 'otpauth://totp/x', qr: '<svg/>' },
+      'POST /api/account/totp': (init: RequestInit | undefined) => {
+        const { code } = JSON.parse(String(init?.body)) as { code: string }
+        return code === '123456'
+          ? { body: { name: 'a@b.com', email: 'a@b.com', username: 'tenno_01', totp: true } }
+          : { status: 400, body: { error: 'código' } }
+      },
+      'DELETE /api/account/email': { name: 'tenno_01', email: null, username: 'tenno_01', totp: true },
+    })
+    renderAt('/privacy')
+    fireEvent.click(await screen.findByRole('button', { name: 'Conta' }))
+    const dialog = within(screen.getByRole('dialog', { name: 'Sua conta' }))
+    const methods = within(dialog.getByRole('region', { name: 'Formas de entrar' }))
+    await waitFor(() => expect(dialog.getByRole('status')).toHaveTextContent('Sincronizado'))
+    expect(methods.getByText('a@b.com')).toBeInTheDocument()
+    fireEvent.click(methods.getByRole('button', { name: 'Adicionar' }))
+    fireEvent.change(methods.getByLabelText('Nome de usuário'), { target: { value: 'Tenno_01' } })
+    fireEvent.click(methods.getByRole('button', { name: 'Continuar' }))
+    expect(await methods.findByRole('img', { name: 'QR code para o app autenticador' })).toBeInTheDocument()
+    fireEvent.change(methods.getByLabelText('Código de 6 dígitos do app'), { target: { value: '654321' } })
+    fireEvent.click(methods.getByRole('button', { name: 'Ligar o app' }))
+    expect(await methods.findByText(/Código incorreto/)).toBeInTheDocument()
+    fireEvent.change(methods.getByLabelText('Código de 6 dígitos do app'), { target: { value: '123456' } })
+    fireEvent.click(methods.getByRole('button', { name: 'Ligar o app' }))
+    expect(await methods.findByText('Ligado · usuário tenno_01')).toBeInTheDocument()
+    expect(methods.queryByRole('img')).not.toBeInTheDocument()
+
+    // com as duas, dá para tirar uma; a sincronização continua valendo com o nome novo
+    fireEvent.click(methods.getAllByRole('button', { name: 'Tirar' })[0])
+    const confirm = within(screen.getByRole('alertdialog', { name: 'Tirar o e-mail?' }))
+    fireEvent.click(confirm.getByRole('button', { name: 'Tirar' }))
+    expect(await methods.findByText('Não ligado')).toBeInTheDocument()
+    expect(dialog.getByText('tenno_01', { selector: 'strong' })).toBeInTheDocument()
+    expect(JSON.parse(localStorage.getItem(SYNC_KEY)!)).toMatchObject({ name: 'tenno_01', revision: 1 })
+    expect(methods.queryByRole('button', { name: 'Tirar' })).not.toBeInTheDocument()
+  })
+
+  it('o link de confirmação põe o e-mail e avisa quando ele é de outra conta', async () => {
+    let calls = 0
+    mockFetch({
+      '/api/auth/me': () => ({ status: 401, body: {} }),
+      'POST /api/auth/verify': () =>
+        ++calls === 1
+          ? { status: 409, body: { error: 'de outra conta' } }
+          : { body: { name: 'a@b.com', email: 'a@b.com', username: 'tenno_01', totp: true, added: true } },
+      '/api/progress': { data: null, revision: 0 },
+    })
+    renderAt(`/login?token=${'a'.repeat(64)}`)
+    fireEvent.click(await screen.findByRole('button', { name: 'Entrar' }))
+    expect(await screen.findByRole('heading', { name: 'Esse e-mail já tem conta' })).toBeInTheDocument()
+    renderAt(`/login?token=${'b'.repeat(64)}`)
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Entrar' })).at(-1)!)
+    expect(await screen.findByRole('heading', { name: 'E-mail confirmado' })).toBeInTheDocument()
   })
 
   it('o salvar progresso oferece entrar, e a página de privacidade diz o que fica guardado', async () => {

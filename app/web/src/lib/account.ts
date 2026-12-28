@@ -1,7 +1,7 @@
 /**
- * Conta do Tennos Path (nunca a conta Warframe): entra com o código de um app autenticador
- * (ou por link no e-mail, quando ligado no servidor) e mantém o progresso igual em todos os
- * dispositivos. Sem conta, nada muda: fica tudo no navegador.
+ * Conta do Tennos Path (nunca a conta Warframe): entra por link no e-mail (quando ligado no
+ * servidor) ou com o código de um app autenticador, e mantém o progresso igual em todos os
+ * dispositivos. Uma conta pode ter as duas formas. Sem conta, nada muda: fica tudo no navegador.
  *
  * Sincronização: o servidor guarda o mesmo JSON do `localStorage` com uma `revision`.
  * - Sem mudança local desde a última sincronização, o que vem do servidor substitui o local
@@ -19,8 +19,11 @@ export type SyncState = 'idle' | 'saving' | 'saved' | 'offline' | 'error'
 export type AccountState =
   | { status: 'loading' }
   | { status: 'anon' }
-  /** `name`: o nome de usuário, ou o e-mail de quem entrou pelo link. */
-  | { status: 'signed'; name: string; sync: SyncState }
+  /** `name`: o e-mail ou, sem e-mail, o nome de usuário. */
+  | ({ status: 'signed'; sync: SyncState } & AccountInfo)
+
+/** A conta e as formas de entrar que ela tem. */
+export type AccountInfo = { name: string; email: string | null; username: string | null; totp: boolean }
 
 export type LoginMethods = { email: boolean; totp: boolean }
 /** O que o app autenticador precisa para gerar os códigos. */
@@ -170,10 +173,10 @@ function start() {
   if (!listening) listen()
   if (state.status !== 'loading' || checking) return
   checking = true
-  request<{ name: string }>('/auth/me')
+  request<AccountInfo>('/auth/me')
     .then(
-      ({ name }) => {
-        set({ status: 'signed', name, sync: 'idle' })
+      (me) => {
+        set({ status: 'signed', sync: 'idle', ...info(me) })
         void pull()
       },
       () => set({ status: 'anon' }),
@@ -205,11 +208,28 @@ export function useAccount(): AccountState {
   return useSyncExternalStore(subscribe, () => state)
 }
 
+/** Só os campos da conta (a resposta do login pode trazer outros). */
+function info(i: AccountInfo): AccountInfo {
+  return { name: i.name, email: i.email ?? null, username: i.username ?? null, totp: !!i.totp }
+}
+
 /** Entrou (por qualquer meio): junta o progresso daqui com o da conta. */
-async function entered(name: string) {
-  set({ status: 'signed', name, sync: 'idle' })
+async function entered(i: AccountInfo) {
+  set({ status: 'signed', sync: 'idle', ...info(i) })
   await pull()
-  return name
+  return i.name
+}
+
+/**
+ * Pôs ou tirou uma forma de entrar. O nome pode mudar (ganhou ou perdeu o e-mail): a
+ * última sincronização continua valendo, é a mesma conta.
+ */
+function changed(i: AccountInfo): AccountInfo {
+  if (state.status !== 'signed') return i
+  const synced = readSynced(state.name)
+  if (synced && i.name !== state.name) writeSynced({ ...synced, name: i.name })
+  set({ ...state, ...info(i) })
+  return i
 }
 
 export const account = {
@@ -222,27 +242,50 @@ export const account = {
     request<TotpSetup>('/auth/totp/setup', { method: 'POST', body: JSON.stringify({ username }) }),
   /** Cria a conta com o primeiro código do app e entra. */
   async totpRegister(username: string, secret: string, code: string) {
-    const { name } = await request<{ name: string }>('/auth/totp/register', {
+    const i = await request<AccountInfo>('/auth/totp/register', {
       method: 'POST',
       body: JSON.stringify({ username, secret, code }),
     })
-    return entered(name)
+    return entered(i)
   },
   /** Entra com o nome de usuário e o código que o app mostra agora. */
   async totpLogin(username: string, code: string) {
-    const { name } = await request<{ name: string }>('/auth/totp/login', {
+    const i = await request<AccountInfo>('/auth/totp/login', {
       method: 'POST',
       body: JSON.stringify({ username, code }),
     })
-    return entered(name)
+    return entered(i)
   },
   /** Manda o link para o e-mail. */
   requestLink: (to: string) =>
     request<void>('/auth/login', { method: 'POST', body: JSON.stringify({ email: to, lang: getLang() }) }),
-  /** Troca o token do link pela sessão e junta o progresso daqui com o da conta. */
+  /**
+   * Troca o token do link pela sessão e junta o progresso daqui com o da conta. `added`: o
+   * link era para pôr este e-mail numa conta que já existia.
+   */
   async verify(token: string) {
-    const { name } = await request<{ name: string }>('/auth/verify', { method: 'POST', body: JSON.stringify({ token }) })
-    return entered(name)
+    const i = await request<AccountInfo & { added?: boolean }>('/auth/verify', { method: 'POST', body: JSON.stringify({ token }) })
+    // o e-mail entrou na conta já aberta aqui: a última sincronização continua valendo
+    if (i.added && state.status === 'signed' && state.username && state.username === i.username) changed(i)
+    return { name: await entered(i), added: !!i.added }
+  },
+  /** Manda o link que confirma o e-mail novo; ele só entra na conta quando o link é aberto. */
+  addEmail: (to: string) =>
+    request<void>('/account/email', { method: 'POST', body: JSON.stringify({ email: to, lang: getLang() }) }),
+  /** Tira o e-mail (só se a conta também entra pelo app). */
+  async removeEmail() {
+    return changed(await request<AccountInfo>('/account/email', { method: 'DELETE' }))
+  },
+  /** Gera o QR code para pôr o app autenticador numa conta que entra por e-mail. */
+  addTotpSetup: (username: string) =>
+    request<TotpSetup>('/account/totp/setup', { method: 'POST', body: JSON.stringify({ username }) }),
+  /** Liga o app com o primeiro código. */
+  async addTotp(username: string, secret: string, code: string) {
+    return changed(await request<AccountInfo>('/account/totp', { method: 'POST', body: JSON.stringify({ username, secret, code }) }))
+  },
+  /** Tira o app (só se a conta também entra por e-mail). */
+  async removeTotp() {
+    return changed(await request<AccountInfo>('/account/totp', { method: 'DELETE' }))
   },
   /** Sai só deste navegador. O progresso continua aqui. */
   async signOut() {

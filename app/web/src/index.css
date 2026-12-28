@@ -2173,6 +2173,46 @@ button.mod-card:hover {
 .login-tabs {
   margin-bottom: 16px;
 }
+.login-subtabs .tab {
+  padding: 5px 12px;
+  font-size: 12px;
+}
+.signin-methods {
+  margin: 0 0 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.signin-methods h3 {
+  margin: 0 0 8px;
+  font-size: 13px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--gold);
+}
+.signin-method {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+.signin-method > div {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.signin-method span {
+  font-size: 13px;
+}
+.signin-methods .method-form,
+.signin-methods .account-note,
+.signin-methods .totp-steps {
+  margin-top: 14px;
+}
+.signin-methods .fine-print {
+  margin-top: 12px;
+}
 .totp-steps {
   margin: 0 0 14px;
   padding-left: 20px;
