@@ -84,6 +84,7 @@ The back address the Vite development server forwards `/api/*` requests to.
 | `SMTP_USER` | Depends on the provider | — | No | `src/config.rs` |
 | `SMTP_PASSWORD` | Depends on the provider | — | **Yes** | `src/config.rs` |
 | `MAIL_FROM` | In production | `Tennos Path <no-reply@localhost>` | No | `src/config.rs` |
+| `REPORT_EMAIL` | No | — (no report) | **Yes** | `src/config.rs` |
 
 ### `API_PORT`
 
@@ -129,6 +130,15 @@ turns it on in `mise.toml`, since the link goes to Mailpit. In production it com
 the `AUTH_EMAIL` variable of the `producao` environment, which is `on` now that
 `tennopath.customshop.com.br` passes SPF. Turn it off if the sending domain ever stops
 passing SPF or DKIM, or Gmail rejects the emails.
+
+### `REPORT_EMAIL`
+
+Where the daily usage report goes (opens of the site and active accounts, only
+numbers; see `src/report.rs` in [architecture.md](architecture.md)). It is sent at
+midnight in Brasília through the same SMTP as the sign-in link. Empty, no report is
+sent, which is the default in development. In production it comes from the
+`REPORT_EMAIL` **secret** of the `producao` environment, so the address stays out of
+the public repository and the logs.
 
 ### `SMTP_HOST` / `SMTP_PORT` / `SMTP_TLS` / `SMTP_USER` / `SMTP_PASSWORD`
 

@@ -280,6 +280,16 @@ Each project takes care of its own artifacts. A new service in `api/` must bring
   beginner, PvP or riven versions.
 - `src/routes.rs`: the routes, all under the `/api` prefix. The old editor's `builds`
   table is dropped by the `0002_remove_builds.sql` migration.
+- `src/report.rs`: usage counts and the daily report (`0006_daily_usage.sql`). Only
+  numbers, never who: `daily_usage` keeps, per day in Brasília time, how many times the
+  site was opened (each open asks `/api/auth/me`, signed in or not, so it is the flow of
+  use, not the number of people) and how many accounts used it (counted once per account
+  per day through `accounts.last_active_on`, set by `/me` and by signing in). With
+  `REPORT_EMAIL`, a task in the back emails at midnight in Brasília the day that ended:
+  opens, active accounts that day and in the last 7 and 30 days, total and new
+  accounts, how many sign in by email, app or both, and the last 7 days. Each day is
+  sent once (`daily_usage.reported_at`); on start it sends yesterday's if it was not
+  sent, and if SMTP fails it tries again every 15 minutes.
 - `src/account.rs`: accounts, sessions and the saved progress (`0003_accounts.sql`,
   `0004_totp.sql`, `0005_link_methods.sql`).
   - **Both ways on one account:** an account has an email, a username with a TOTP
@@ -327,7 +337,7 @@ Each project takes care of its own artifacts. A new service in `api/` must bring
 | POST | `/api/auth/totp/login` | `{username, code}`: signs in (`{name}` + cookie; `400` wrong or reused code; `429` too many wrong codes) |
 | POST | `/api/auth/login` | `{email, lang}`: emails the sign-in link (`204`; `429` too many requests; `502` SMTP down; `404` with `AUTH_EMAIL=off`) |
 | POST | `/api/auth/verify` | `{token}`: exchanges the link's token for the session cookie, returns the account like `/me` (plus `created: true` when the link made a new account, or `added: true` when it confirmed an email for an existing account; `409` when that email is another account's) |
-| GET | `/api/auth/me` | `{name, email, username, totp}` of the session (`name`: the email, or else the username), or `401` |
+| GET | `/api/auth/me` | `{name, email, username, totp}` of the session (`name`: the email, or else the username), or `401`. Counts one site open for the daily report |
 | POST | `/api/auth/logout` | Ends this session |
 | DELETE | `/api/account` | Deletes the account, its progress and every session |
 | POST | `/api/account/email` | `{email, lang}`: emails a link that adds this email to the signed-in account (`204`; `404` with `AUTH_EMAIL=off`) |
