@@ -1,0 +1,57 @@
+# Manda agora, por e-mail, o relatório de uso do site (aberturas e contas ativas, só
+# números) para o REPORT_EMAIL do ambiente producao. Só roda quando alguém dispara:
+# pela aba Actions → "Relatório de uso" → Run workflow, ou do terminal com
+# `mise run report` (usa o gh).
+#
+# Roda `servico report` dentro do container do back no servidor: usa o mesmo banco e o
+# mesmo SMTP do site. Não conta como o envio da meia-noite.
+name: Relatório de uso
+
+on:
+  workflow_dispatch:
+    inputs:
+      dia:
+        description: "hoje (até agora), ontem ou AAAA-MM-DD"
+        required: true
+        default: hoje
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  report:
+    name: Mandar o relatório
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: producao
+    steps:
+      - name: Conferir o dia
+        env:
+          DIA: ${{ inputs.dia }}
+        run: |
+          # o valor vai para um comando no servidor: só passa o formato esperado
+          [[ "$DIA" =~ ^(hoje|ontem|[0-9]{4}-[0-9]{2}-[0-9]{2})$ ]] || {
+            echo "::error::dia deve ser hoje, ontem ou AAAA-MM-DD"
+            exit 1
+          }
+
+      - name: Preparar o SSH
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          umask 077
+          mkdir -p ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          printf 'Host servidor\n  HostName %s\n  HostKeyAlias servidor\n  User %s\n  IdentityFile ~/.ssh/deploy\n  IdentitiesOnly yes\n  StrictHostKeyChecking yes\n' \
+            "$DEPLOY_HOST" "$DEPLOY_USER" > ~/.ssh/config
+
+      # o destino vem do REPORT_EMAIL que o deploy gravou no container; não passa por aqui
+      - name: Mandar
+        env:
+          DIA: ${{ inputs.dia }}
+        run: ssh servidor "docker exec tennopath-back servico report $DIA"

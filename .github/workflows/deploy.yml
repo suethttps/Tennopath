@@ -101,6 +101,8 @@ jobs:
       # O SMTP que manda o link de entrada. Vai por stdin para a senha não aparecer em
       # nenhuma linha de comando, e fica só no .env.smtp do servidor (permissão 600).
       # AUTH_EMAIL=on liga o login por e-mail; vazio, o site oferece só o app autenticador.
+      # REPORT_EMAIL (secret, para o endereço não ficar público): para onde vai o relatório
+      # diário de uso; vazio, não manda.
       - name: Configurar o e-mail
         env:
           SMTP_HOST: ${{ vars.SMTP_HOST }}
@@ -110,9 +112,10 @@ jobs:
           SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
           MAIL_FROM: ${{ vars.MAIL_FROM }}
           AUTH_EMAIL: ${{ vars.AUTH_EMAIL }}
+          REPORT_EMAIL: ${{ secrets.REPORT_EMAIL }}
         run: |
-          printf 'SMTP_HOST=%s\nSMTP_PORT=%s\nSMTP_TLS=%s\nSMTP_USER=%s\nSMTP_PASSWORD=%s\nMAIL_FROM=%s\nAUTH_EMAIL=%s\n' \
-            "$SMTP_HOST" "$SMTP_PORT" "$SMTP_TLS" "$SMTP_USER" "$SMTP_PASSWORD" "$MAIL_FROM" "$AUTH_EMAIL" \
+          printf 'SMTP_HOST=%s\nSMTP_PORT=%s\nSMTP_TLS=%s\nSMTP_USER=%s\nSMTP_PASSWORD=%s\nMAIL_FROM=%s\nAUTH_EMAIL=%s\nREPORT_EMAIL=%s\n' \
+            "$SMTP_HOST" "$SMTP_PORT" "$SMTP_TLS" "$SMTP_USER" "$SMTP_PASSWORD" "$MAIL_FROM" "$AUTH_EMAIL" "$REPORT_EMAIL" \
             | ssh servidor 'umask 077 && cat > tennopath/.env.smtp'
 
       - name: Subir as imagens
