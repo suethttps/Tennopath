@@ -12,6 +12,7 @@ use buildsframe_api::{
     catalog::Catalog,
     db,
     mail::MemoryMailer,
+    report,
     routes::{AppState, router},
     totp,
 };
@@ -1177,4 +1178,126 @@ async fn so_o_primeiro_link_cria_a_conta(_: PgPoolOptions, opts: PgConnectOption
         assert_eq!(r.status, StatusCode::OK);
         assert_eq!(r.body.get("created").is_some(), created, "{:?}", r.body);
     }
+}
+
+/// Hoje no fuso de Brasília, como o relatório conta.
+async fn today(pool: &PgPool) -> String {
+    sqlx::query_scalar("SELECT ((now() AT TIME ZONE 'America/Sao_Paulo')::date)::text")
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+#[sqlx::test(migrations = false)]
+async fn conta_aberturas_e_contas_ativas_sem_saber_quem(_: PgPoolOptions, opts: PgConnectOptions) {
+    let site = site(opts, MemoryMailer::default(), "http://localhost:5173").await;
+    // duas aberturas sem conta
+    for _ in 0..2 {
+        let r = call(&site.app, "GET", "/api/auth/me", None, None, None).await;
+        assert_eq!(r.status, StatusCode::UNAUTHORIZED);
+    }
+    // entrar conta a conta como ativa; abrir o site de novo conta abertura, não outra conta
+    let a = sign_in(&site, "a@b.com").await;
+    for _ in 0..3 {
+        let r = call(&site.app, "GET", "/api/auth/me", Some(&a), None, None).await;
+        assert_eq!(r.status, StatusCode::OK);
+    }
+    register(&site, "tenno_01", None).await;
+
+    let day = today(&site.pool).await;
+    let s = report::stats(&site.pool, &day).await.unwrap();
+    assert_eq!((s.opens, s.active), (5, 2), "{s:?}");
+    assert_eq!(
+        (s.active_7, s.active_30, s.accounts, s.created),
+        (2, 2, 2, 2)
+    );
+    assert_eq!((s.email_only, s.app_only, s.both), (1, 1, 0));
+    assert_eq!(s.week.len(), 7);
+    assert_eq!(s.week.last().unwrap(), &(day.clone(), 5, 2));
+    assert!(s.week[..6].iter().all(|w| w.1 == 0 && w.2 == 0));
+}
+
+#[sqlx::test(migrations = false)]
+async fn relatorio_do_dia_vai_uma_vez_so(_: PgPoolOptions, opts: PgConnectOptions) {
+    let site = site(opts, MemoryMailer::default(), "http://localhost:5173").await;
+    call(&site.app, "GET", "/api/auth/me", None, None, None).await;
+    let day = today(&site.pool).await;
+
+    // SMTP fora do ar: não marca como mandado, a próxima tentativa manda
+    let down = MemoryMailer {
+        failing: true,
+        ..Default::default()
+    };
+    assert!(
+        report::send_for(&site.pool, &down, "dono@exemplo.com", &day)
+            .await
+            .is_err()
+    );
+
+    let mailer = MemoryMailer::default();
+    assert!(
+        report::send_for(&site.pool, &mailer, "dono@exemplo.com", &day)
+            .await
+            .unwrap()
+    );
+    assert!(
+        !report::send_for(&site.pool, &mailer, "dono@exemplo.com", &day)
+            .await
+            .unwrap()
+    );
+    let sent = mailer.sent.lock().unwrap().clone();
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0].to, "dono@exemplo.com");
+    assert!(
+        sent[0].text.contains("Aberturas do site: 1"),
+        "{}",
+        sent[0].text
+    );
+    // a abertura do dia continua contada depois do relatório
+    let opens: i64 = sqlx::query_scalar("SELECT opens FROM daily_usage WHERE day = $1::date")
+        .bind(&day)
+        .fetch_one(&site.pool)
+        .await
+        .unwrap();
+    assert_eq!(opens, 1);
+}
+
+#[sqlx::test(migrations = false)]
+async fn relatorio_na_hora_nao_conta_como_o_da_meia_noite(
+    _: PgPoolOptions,
+    opts: PgConnectOptions,
+) {
+    let site = site(opts, MemoryMailer::default(), "http://localhost:5173").await;
+    call(&site.app, "GET", "/api/auth/me", None, None, None).await;
+    let day = today(&site.pool).await;
+    let mailer = MemoryMailer::default();
+
+    assert_eq!(
+        report::send_now(&site.pool, &mailer, "dono@exemplo.com", "hoje")
+            .await
+            .unwrap(),
+        day
+    );
+    assert!(
+        report::send_now(&site.pool, &mailer, "dono@exemplo.com", "2026-1-1")
+            .await
+            .is_err()
+    );
+    assert!(
+        report::send_now(&site.pool, &mailer, "dono@exemplo.com", "2026-12-01")
+            .await
+            .unwrap()
+            == "2026-12-01"
+    );
+    let sent = mailer.sent.lock().unwrap().clone();
+    assert_eq!(sent.len(), 2);
+    assert!(sent[0].subject.contains("(até "), "{}", sent[0].subject);
+    assert!(sent[0].text.contains("Aberturas do site: 1"));
+    assert!(!sent[1].subject.contains("(até "));
+    // o da meia-noite continua para ser mandado
+    assert!(
+        report::send_for(&site.pool, &mailer, "dono@exemplo.com", &day)
+            .await
+            .unwrap()
+    );
 }
