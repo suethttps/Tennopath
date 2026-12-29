@@ -74,6 +74,8 @@ mise run dev    # starts the infrastructure and runs back, data_warframe and fro
 | `mise run back:dev` | Runs only the back (needs the infrastructure up) |
 | `mise run data:dev` | Runs only data_warframe (needs the infrastructure up) |
 | `mise run data:sync` | Syncs DE's data now and prints the summary |
+| `mise run report [dia]` | Emails production's usage report now to `REPORT_EMAIL` (runs the *Relatório de uso* pipeline through `gh`; `dia`: `hoje`, `ontem` or `AAAA-MM-DD`) |
+| `mise run report:dev [dia]` | Emails the development database's usage report to Mailpit |
 | `mise run web:dev` | Runs only the front |
 | `mise run infra:up` | Starts Postgres and Mailpit in the background |
 | `mise run infra:down` | Takes the infrastructure down (database data is kept) |

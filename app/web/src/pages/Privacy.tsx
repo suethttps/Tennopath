@@ -33,6 +33,13 @@ export default function Privacy() {
           )}
         </li>
       </ul>
+      <h2>{t('Contagem de uso', 'Usage counts')}</h2>
+      <p>
+        {t(
+          'Para saber se o site está sendo usado, contamos quantas vezes ele é aberto por dia e quantas contas o usaram no dia (cada conta guarda só a data do último uso). São só números: não guardamos quem abriu, nem o IP, nem usamos cookies de rastreamento ou serviços de análise.',
+          'To know whether the site is being used, we count how many times it is opened each day and how many accounts used it that day (each account keeps only the date it was last used). These are only numbers: we do not keep who opened it, nor the IP, and we use no tracking cookies or analytics services.',
+        )}
+      </p>
       <p>
         {t(
           'Não pedimos nem guardamos o login ou a senha da sua conta Warframe. Não vendemos nem compartilhamos seus dados; se você usar o e-mail, ele só passa pelo serviço que entrega a mensagem.',

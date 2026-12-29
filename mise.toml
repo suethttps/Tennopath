@@ -62,6 +62,20 @@ description = "Sincroniza agora os dados oficiais da DE e mostra o resumo (reque
 dir = "api/data_warframe"
 run = "cargo run -q -- sync"
 
+[tasks.report]
+description = "Manda agora o relatório de uso de produção para o REPORT_EMAIL (dispara a pipeline; ex.: mise run report ontem)"
+usage = 'arg "[dia]" default="hoje" help="hoje (até agora), ontem ou AAAA-MM-DD"'
+run = '''
+gh workflow run report.yml -f dia="${usage_dia:-hoje}"
+echo "Disparado: o e-mail chega em cerca de 1 minuto. Para acompanhar: gh run list --workflow report.yml -L 1"
+'''
+
+[tasks."report:dev"]
+description = "Manda o relatório de uso do banco de dev para o Mailpit (ex.: mise run report:dev ontem)"
+dir = "api/back"
+usage = 'arg "[dia]" default="hoje" help="hoje (até agora), ontem ou AAAA-MM-DD"'
+run = 'cargo run -q -- report "${usage_dia:-hoje}" --to dev@localhost'
+
 [tasks."web:dev"]
 description = "Roda só o front (app/web)"
 dir = "app/web"

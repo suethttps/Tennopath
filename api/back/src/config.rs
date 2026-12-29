@@ -9,6 +9,8 @@ pub struct Config {
     pub public_url: String,
     /// Entrar por link no e-mail. Desligado por padrão: o site oferece só o app autenticador.
     pub auth_email: bool,
+    /// Para onde vai o relatório diário de uso. Sem ele, o relatório não é mandado.
+    pub report_email: Option<String>,
     pub smtp: SmtpConfig,
 }
 
@@ -83,6 +85,7 @@ impl Config {
                 .unwrap_or_else(|| "http://localhost:8081".into()),
             public_url,
             auth_email,
+            report_email: var("REPORT_EMAIL"),
             smtp,
         })
     }
@@ -104,6 +107,7 @@ mod tests {
     fn padroes_de_dev() {
         let c = config(&[("DATABASE_URL", "postgres://x")]).unwrap();
         assert_eq!(c.public_url, "http://localhost:5173");
+        assert_eq!(c.report_email, None, "sem relatório diário em dev");
         assert!(
             !c.auth_email,
             "e-mail desligado até o domínio ter SPF e DKIM"

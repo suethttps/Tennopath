@@ -65,6 +65,7 @@ over stdin so the password never shows up on a command line. The back reads that
 | Variable | `MAIL_FROM` | `Tennos Path <noreply@tennopath.customshop.com.br>` |
 | Variable | `AUTH_EMAIL` | `on` to offer the email link; empty or `off`, only the authenticator app |
 | Secret | `SMTP_PASSWORD` | the SMTP account's password |
+| Secret | `REPORT_EMAIL` | where the daily usage report goes at midnight (Brasília); empty, no report |
 
 See [environment-variables.md](environment-variables.md). Changing them takes effect
 on the next deploy. Until they are set, the site works but asking for the link answers
@@ -78,6 +79,25 @@ SMTP server's IP, ideally the DKIM key the SMTP panel generates too, plus a DMAR
 When editing these records, keep the `A` record of `tennopath` (the server's IP, DNS
 only). Without it the site goes down and the deploy fails at "Conferir o site público"
 with `Could not resolve host`, even though the server itself was updated.
+
+## Usage report
+
+The back emails the usage report (site opens and active accounts, only numbers) to the
+`REPORT_EMAIL` secret every midnight in Brasília. To get it at any other time:
+
+- **Terminal:** `mise run report` (today so far), `mise run report ontem` or
+  `mise run report 2026-12-20`. It runs the pipeline below through `gh`, so it needs
+  `gh auth login` and permission to run workflows in the repository.
+- **Pipeline** (`.github/workflows/report.yml`, *Relatório de uso*): only runs when
+  started, from *Actions → Relatório de uso → Run workflow*. It checks the day, opens
+  SSH to the server with the deploy secrets and runs `servico report <dia>` inside the
+  `tennopath-back` container, which uses the site's database and SMTP. The address
+  never goes through the pipeline, and the log only says which day was sent.
+- **On the server:** `docker exec tennopath-back servico report [hoje|ontem|AAAA-MM-DD]
+  [--to email]`.
+
+A report sent by hand does not count as the midnight one. GitHub only offers *Run
+workflow* once the file is on `master`.
 
 ## Setting up a server (once)
 

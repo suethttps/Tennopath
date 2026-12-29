@@ -16,6 +16,7 @@ use sha2::{Digest, Sha256};
 
 use crate::{
     mail::Mail,
+    report,
     routes::{ApiError, ApiResult, AppState},
     totp,
 };
@@ -430,6 +431,7 @@ async fn start_session(s: &AppState, account_id: i64, start: Start) -> ApiResult
             ""
         }
     );
+    active(s, account_id).await;
     let mut body = account_info(s, account_id).await?;
     match start {
         Start::Created => body["created"] = json!(true),
@@ -512,9 +514,29 @@ impl FromRequestParts<AppState> for Session {
     }
 }
 
-/// `GET /api/auth/me`: `{name, email, username, totp}`.
-pub async fn me(session: Session) -> Json<Value> {
-    Json(info_json(session.email, session.username, session.totp))
+/// `GET /api/auth/me`: `{name, email, username, totp}`. O site pergunta uma vez cada vez
+/// que é aberto, com ou sem conta: conta a abertura (e a conta ativa) para o relatório.
+pub async fn me(
+    State(s): State<AppState>,
+    session: Result<Session, ApiError>,
+) -> ApiResult<Json<Value>> {
+    if let Err(e) = report::count_open(&s.pool).await {
+        tracing::warn!("não contou a abertura do site: {e}");
+    }
+    let session = session?;
+    active(&s, session.account_id).await;
+    Ok(Json(info_json(
+        session.email,
+        session.username,
+        session.totp,
+    )))
+}
+
+/// Conta a conta como ativa hoje. Uma falha aqui não impede de usar o site.
+async fn active(s: &AppState, account_id: i64) {
+    if let Err(e) = report::count_active(&s.pool, account_id).await {
+        tracing::warn!("não contou a conta ativa: {e}");
+    }
 }
 
 /// `GET /api/auth/methods`: como dá para entrar agora.
