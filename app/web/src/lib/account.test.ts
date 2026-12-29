@@ -16,7 +16,7 @@ const make = (over: Partial<Progress> = {}): Progress => ({
 type Db = { data: unknown; revision: number }
 
 /** Servidor falso com revisão, como o back. */
-function server(initial: Db = { data: null, revision: 0 }, me: unknown = { name: 'a@b.com' }) {
+function server(initial: Db = { data: null, revision: 0 }, me: unknown = { name: 'a@b.com' }, verified: object = { name: 'a@b.com' }) {
   const db = { ...initial }
   const puts: Progress[] = []
   const fetch = mockFetch({
@@ -30,7 +30,7 @@ function server(initial: Db = { data: null, revision: 0 }, me: unknown = { name:
       puts.push(body.data)
       return { body: { revision: db.revision } }
     },
-    'POST /api/auth/verify': { name: 'a@b.com' },
+    'POST /api/auth/verify': verified,
     'POST /api/auth/logout': () => ({ status: 204 }),
     'DELETE /api/account': () => ({ status: 204 }),
   })
@@ -100,15 +100,37 @@ describe('sincronização da conta', () => {
     expect(fetch).not.toHaveBeenCalledWith('/api/progress', expect.anything())
   })
 
-  it('no primeiro login junta o que está no navegador com a conta', async () => {
+  it('entrar numa conta que já existe troca o progresso daqui pelo dela, sem juntar', async () => {
     progress.setItem(VOLT, 'mastered')
     const { db, puts } = server({ data: make({ items: { [BRATON]: 'owned' } }), revision: 3 })
     await account.verify('t'.repeat(64))
     await waitFor(() => expect(signedSync()).toBe('saved'))
-    expect(progress.get().items).toEqual({ [VOLT]: 'mastered', [BRATON]: 'owned' })
+    expect(progress.get().items).toEqual({ [BRATON]: 'owned' })
+    expect(puts).toHaveLength(0)
+    expect(db.revision).toBe(3)
+    expect(JSON.parse(localStorage.getItem(SYNC_KEY)!)).toMatchObject({ name: 'a@b.com', revision: 3 })
+  })
+
+  it('conta que já existe e não tem nada salvo: fica vazio aqui, nada sobe', async () => {
+    progress.setItem(VOLT, 'mastered')
+    const { puts } = server()
+    await account.verify('t'.repeat(64))
+    await waitFor(() => expect(signedSync()).toBe('saved'))
+    expect(progress.get().items).toEqual({})
+    // marcar depois de entrar sobe normalmente
+    progress.setItem(MAG, 'owned')
+    await waitFor(() => expect(puts).toHaveLength(1), { timeout: 3000 })
+    expect(puts[0].items).toEqual({ [MAG]: 'owned' })
+  })
+
+  it('criar a conta leva o que está marcado neste navegador', async () => {
+    progress.setItem(VOLT, 'mastered')
+    const { db, puts } = server(undefined, undefined, { name: 'a@b.com', created: true })
+    await account.verify('t'.repeat(64))
+    await waitFor(() => expect(signedSync()).toBe('saved'))
+    expect(progress.get().items).toEqual({ [VOLT]: 'mastered' })
     expect(puts).toHaveLength(1)
-    expect(db.revision).toBe(4)
-    expect(JSON.parse(localStorage.getItem(SYNC_KEY)!)).toMatchObject({ name: 'a@b.com', revision: 4 })
+    expect((db.data as Progress).items).toEqual({ [VOLT]: 'mastered' })
   })
 
   it('sem mudança local, o servidor manda: desmarcar em outro aparelho desmarca aqui', async () => {

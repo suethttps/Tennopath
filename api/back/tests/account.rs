@@ -172,6 +172,7 @@ async fn link_magico_cria_a_conta_e_a_sessao(_: PgPoolOptions, opts: PgConnectOp
     .await;
     assert_eq!(r.status, StatusCode::OK);
     assert_eq!(r.body["name"], "tenno@exemplo.com");
+    assert_eq!(r.body["created"], true, "primeiro link: conta nova");
     let set = r.cookie.unwrap();
     assert!(set.contains("HttpOnly") && set.contains("SameSite=Lax") && set.contains("Path=/api"));
     assert!(!set.contains("Secure"), "http em dev: sem Secure");
@@ -662,6 +663,7 @@ async fn autenticador_cria_a_conta_e_entra(_: PgPoolOptions, opts: PgConnectOpti
     .await;
     assert_eq!(r.status, StatusCode::OK);
     assert_eq!(r.body["name"], "tenno_01");
+    assert_eq!(r.body["created"], true);
     let set = r.cookie.unwrap();
     assert!(set.contains("HttpOnly") && set.contains("Path=/api"));
     let cookie = set.split(';').next().unwrap();
@@ -698,6 +700,7 @@ async fn autenticador_cria_a_conta_e_entra(_: PgPoolOptions, opts: PgConnectOpti
     let r = totp_login(&site, "Tenno_01", &next, None).await;
     assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
     assert_eq!(r.body["name"], "tenno_01");
+    assert!(r.body.get("created").is_none(), "entrar não é criar");
     let second = r.cookie.unwrap().split(';').next().unwrap().to_string();
     let r = totp_login(&site, "tenno_01", &next, None).await;
     assert_eq!(r.status, StatusCode::BAD_REQUEST);
@@ -920,6 +923,10 @@ async fn conta_do_autenticador_ganha_email(_: PgPoolOptions, opts: PgConnectOpti
     assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
     assert_eq!(r.body["added"], true);
     assert_eq!(r.body["name"], "tenno@b.com");
+    assert!(
+        r.body.get("created").is_none(),
+        "pôr o e-mail não cria conta"
+    );
     assert_eq!(r.body["username"], "tenno");
 
     // agora entra pelos dois caminhos, na mesma conta
@@ -1142,4 +1149,32 @@ async fn apagar_conta_leva_o_link_pendente(_: PgPoolOptions, opts: PgConnectOpti
     )
     .await;
     assert_eq!(r.status, StatusCode::BAD_REQUEST);
+}
+
+#[sqlx::test(migrations = false)]
+async fn so_o_primeiro_link_cria_a_conta(_: PgPoolOptions, opts: PgConnectOptions) {
+    let site = site(opts, MemoryMailer::default(), "http://localhost:5173").await;
+    for created in [true, false] {
+        let r = call(
+            &site.app,
+            "POST",
+            "/api/auth/login",
+            None,
+            Some(json!({ "email": "a@b.com" })),
+            None,
+        )
+        .await;
+        assert_eq!(r.status, StatusCode::NO_CONTENT);
+        let r = call(
+            &site.app,
+            "POST",
+            "/api/auth/verify",
+            None,
+            Some(json!({ "token": last_token(&site) })),
+            None,
+        )
+        .await;
+        assert_eq!(r.status, StatusCode::OK);
+        assert_eq!(r.body.get("created").is_some(), created, "{:?}", r.body);
+    }
 }

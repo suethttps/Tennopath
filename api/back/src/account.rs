@@ -312,7 +312,7 @@ pub async fn verify(
     .await?;
     let (email, add_to) = found.ok_or_else(invalid)?;
 
-    let account_id: i64 =
+    let (account_id, start): (i64, Start) =
         match add_to {
             // link para pôr o e-mail numa conta que já existe
             Some(id) => {
@@ -334,19 +334,30 @@ pub async fn verify(
             .fetch_optional(&s.pool)
             .await
             .map_err(|e| if is_unique(&e) { email_taken() } else { e.into() })?
+            .map(|id| (id, Start::Added))
             .ok_or_else(invalid)?
             }
             None => {
-                sqlx::query_scalar(concat!(
+                // `xmax = 0`: a linha acabou de ser inserida (conta nova), não atualizada
+                let (id, created): (i64, bool) = sqlx::query_as(concat!(
                     "INSERT INTO accounts (email) VALUES ($1)",
-                    " ON CONFLICT (email) DO UPDATE SET last_login_at = now() RETURNING id"
+                    " ON CONFLICT (email) DO UPDATE SET last_login_at = now()",
+                    " RETURNING id, xmax = 0"
                 ))
                 .bind(&email)
                 .fetch_one(&s.pool)
-                .await?
+                .await?;
+                (
+                    id,
+                    if created {
+                        Start::Created
+                    } else {
+                        Start::Login
+                    },
+                )
             }
         };
-    start_session(&s, account_id, add_to.is_some()).await
+    start_session(&s, account_id, start).await
 }
 
 fn email_taken() -> ApiError {
@@ -381,9 +392,21 @@ fn info_json(email: Option<String>, username: Option<String>, totp: bool) -> Val
     json!({ "name": name, "email": email, "username": username, "totp": totp })
 }
 
-/// Cria a sessão e devolve o cookie, com a conta (`account_info`) no corpo. `added`: o
-/// link era para pôr o e-mail na conta.
-async fn start_session(s: &AppState, account_id: i64, added: bool) -> ApiResult<Response> {
+/// Como a sessão começou. O site usa para decidir o que fazer com o progresso marcado
+/// sem conta: só uma conta nova fica com ele; entrar numa conta que existe traz o dela.
+#[derive(Clone, Copy, PartialEq)]
+enum Start {
+    /// Entrou numa conta que já existia.
+    Login,
+    /// A conta acabou de ser criada (`created: true`).
+    Created,
+    /// O link era para pôr o e-mail numa conta que já existe (`added: true`).
+    Added,
+}
+
+/// Cria a sessão e devolve o cookie, com a conta (`account_info`) no corpo e, conforme
+/// `start`, `created` ou `added`.
+async fn start_session(s: &AppState, account_id: i64, start: Start) -> ApiResult<Response> {
     sqlx::query("DELETE FROM sessions WHERE expires_at < now()")
         .execute(&s.pool)
         .await?;
@@ -408,8 +431,10 @@ async fn start_session(s: &AppState, account_id: i64, added: bool) -> ApiResult<
         }
     );
     let mut body = account_info(s, account_id).await?;
-    if added {
-        body["added"] = json!(true);
+    match start {
+        Start::Created => body["created"] = json!(true),
+        Start::Added => body["added"] = json!(true),
+        Start::Login => {}
     }
     Ok(with_cookie(Json(body), &cookie))
 }
@@ -623,7 +648,7 @@ pub async fn totp_register(
         .bind(&ip)
         .execute(&s.pool)
         .await?;
-    start_session(&s, id, false).await
+    start_session(&s, id, Start::Created).await
 }
 
 fn wrong_code() -> ApiError {
@@ -706,7 +731,7 @@ pub async fn totp_login(
             "esse código já foi usado: espere o próximo aparecer no app".into(),
         ));
     }
-    start_session(&s, id, false).await
+    start_session(&s, id, Start::Login).await
 }
 
 // ---------- pôr e tirar formas de entrar ----------

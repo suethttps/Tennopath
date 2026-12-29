@@ -34,7 +34,7 @@ export const STORAGE_KEY = 'tennospath:progress:v1'
 /** Chave de quando o site se chamava BuildsFrame: migrada na primeira leitura. */
 export const LEGACY_STORAGE_KEY = 'buildsframe:progress:v1'
 
-const empty = (): Progress => ({ version: 1, mr: null, items: {}, parts: {}, mods: {}, nodes: {}, steel: {}, intrinsics: {}, founders: false, updated_at: null })
+export const emptyProgress = (): Progress => ({ version: 1, mr: null, items: {}, parts: {}, mods: {}, nodes: {}, steel: {}, intrinsics: {}, founders: false, updated_at: null })
 
 /** Warframe → the companion that comes with it, which ranks up and gives mastery on its own. */
 const BUNDLED_PETS: Record<string, string> = {
@@ -154,9 +154,9 @@ function read(): Progress {
       localStorage.removeItem(LEGACY_STORAGE_KEY)
       raw = legacy
     }
-    return raw ? parseProgress(JSON.parse(raw)) : empty()
+    return raw ? parseProgress(JSON.parse(raw)) : emptyProgress()
   } catch {
-    return empty()
+    return emptyProgress()
   }
 }
 
@@ -271,7 +271,7 @@ export const progress = {
     return next
   },
   reset() {
-    write(empty())
+    write(emptyProgress())
   },
   /** Troca tudo pelo progresso que veio do servidor (sem mudar a data dele). */
   replace(next: Progress) {
