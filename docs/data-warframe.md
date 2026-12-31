@@ -132,6 +132,19 @@ on the wiki by their English name. The page of warframes and companions keeps th
   `wiki_fetched` (how many were read again). Without the drop table, these pages are not
   queried, because every item would look like it has no drop.
 
+**Vendors:** `src/vendors.rs` runs apart from the sync, on its own timer, and keeps the last
+stock in `vendor_stock`. `GET /vendors` answers with it.
+- **Baro Ki'Teer, Varzia and The Circuit:** from DE's worldState (`DATA_WF_WORLD_URL`), every
+  10 minutes. Baro's list is empty until he arrives.
+- **Acrithis:** DE does not publish her weekly draw. Players report it on the wiki page
+  `Acrithis/Current Offerings`, which is read every hour. The site only trusts a report made
+  in the current week.
+- **Names:** the stock has only `uniqueName`s. Cosmetics, glyphs, relics and decorations get
+  theirs from `store_names`, filled in the sync from `ExportCustoms`, `ExportFlavour`,
+  `ExportRelicArcane`, `ExportGear` and `ExportResources`. Varzia's packs are in no export, so
+  their name is made from the path, in English.
+- **Failures:** they are logged, and the previous stock stays.
+
 **warframe.market:** `src/market.rs` downloads the item list (~1.7 MB, `Language: en`) on
 every sync, after the drops.
 1. **Validation:** only entries with a slug in the market's format (`[a-z0-9_]`) and an

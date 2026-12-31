@@ -8,6 +8,7 @@ use data_warframe::{
     http::{self, AppState},
     market::MarketClient,
     sync::{SyncOutcome, Syncer},
+    vendors::{self, WorldClient},
     wiki::WikiClient,
 };
 use tower_http::trace::TraceLayer;
@@ -49,7 +50,7 @@ async fn main() -> anyhow::Result<()> {
     let syncer = Arc::new(
         Syncer::new(pool.clone(), client, &config.locales)
             .with_drops(config.drops_url.clone())
-            .with_wiki(wiki)
+            .with_wiki(wiki.clone())
             .with_market(market),
     );
 
@@ -84,6 +85,12 @@ async fn main() -> anyhow::Result<()> {
         })
     };
 
+    let world = config
+        .world_url
+        .as_deref()
+        .map(|url| WorldClient::new(url, &config.user_agent));
+    let stock = tokio::spawn(vendors::run(pool.clone(), world, wiki));
+
     let app = http::router(AppState {
         pool,
         syncer,
@@ -100,6 +107,7 @@ async fn main() -> anyhow::Result<()> {
         .with_graceful_shutdown(shutdown())
         .await?;
     scheduler.abort();
+    stock.abort();
     Ok(())
 }
 

@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, HashSet};
 use serde_json::Value;
 
 use super::items::clean_name;
+use crate::vendors::plain_id;
 
 /// One line of an item's parts list.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -83,6 +84,22 @@ pub fn names(export: &Value) -> Vec<(String, String)> {
             let path = r["uniqueName"].as_str().filter(|p| is_component(p))?;
             let name = clean_name(r["name"].as_str()?);
             (!name.is_empty() && seen.insert(path)).then(|| (path.to_string(), name))
+        })
+        .collect()
+}
+
+/// `(unique_name, name)` of everything in an export, for the vendors' stock.
+pub fn store_names(export: &Value) -> Vec<(String, String)> {
+    export
+        .as_object()
+        .into_iter()
+        .flat_map(|o| o.values())
+        .flat_map(|list| list.as_array().into_iter().flatten())
+        .filter_map(|r| {
+            let name = clean_name(r["name"].as_str()?);
+            // some names have line breaks
+            let name = name.split_whitespace().collect::<Vec<_>>().join(" ");
+            (!name.is_empty()).then_some((plain_id(r["uniqueName"].as_str()?), name))
         })
         .collect()
 }

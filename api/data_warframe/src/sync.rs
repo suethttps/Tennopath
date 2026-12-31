@@ -44,6 +44,13 @@ const WIKI: &str = "wiki_acquisition";
 const WIKI_DATA: &str = "wiki_data";
 /// A lista do warframe.market fica registrada em `export_files` com este nome.
 const MARKET: &str = "warframe_market";
+/// Exports read only for the names of what the vendors sell (`store_names`).
+const NAMES: [&str; 4] = [
+    "ExportCustoms",
+    "ExportFlavour",
+    "ExportRelicArcane",
+    "ExportGear",
+];
 /// O `ExportManifest` não tem idioma; fica registrado com este "locale".
 const NO_LOCALE: &str = "all";
 
@@ -251,6 +258,8 @@ impl Syncer {
                     }
                     RESOURCES => {
                         db::replace_part_names(&mut tx, locale, &parts::names(&raw)).await?;
+                        db::replace_store_names(&mut tx, export, locale, &parts::store_names(&raw))
+                            .await?;
                     }
                     _ => {
                         let (kind, items) = match export {
@@ -282,6 +291,12 @@ impl Syncer {
                     locale: locale.clone(),
                     hash: entry.hash,
                 });
+            }
+            for entry in index.iter().filter(|e| NAMES.contains(&e.export.as_str())) {
+                if let Err(e) = self.sync_names(entry, locale, changed).await {
+                    // only the vendors page needs them, and it falls back to the item's path
+                    tracing::warn!(locale, export = entry.export, error = %format!("{e:#}"), "could not read the names");
+                }
             }
             if is_base {
                 self.sync_manifest(&index, changed, summary).await?;
@@ -316,6 +331,30 @@ impl Syncer {
             }
         }
         summary.regions = db::rebuild_regions(&self.pool).await?;
+        Ok(())
+    }
+
+    /// Reads the names of one export when it changes. The raw JSON is not kept.
+    async fn sync_names(
+        &self,
+        entry: &IndexEntry,
+        locale: &str,
+        changed: &mut Vec<Changed>,
+    ) -> anyhow::Result<()> {
+        let previous = db::export_hash(&self.pool, &entry.export, locale).await?;
+        if previous.as_deref() == Some(entry.hash.as_str()) {
+            return Ok(());
+        }
+        let (raw, _): (Value, Value) = self.client.fetch_export(entry).await?;
+        let mut tx = self.pool.begin().await?;
+        db::replace_store_names(&mut tx, &entry.export, locale, &parts::store_names(&raw)).await?;
+        db::save_export_hash(&mut tx, &entry.export, locale, &entry.file, &entry.hash).await?;
+        tx.commit().await?;
+        changed.push(Changed {
+            export: entry.export.clone(),
+            locale: locale.into(),
+            hash: entry.hash.clone(),
+        });
         Ok(())
     }
 
