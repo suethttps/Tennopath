@@ -66,6 +66,7 @@ over stdin so the password never shows up on a command line. The back reads that
 | Variable | `AUTH_EMAIL` | `on` to offer the email link; empty or `off`, only the authenticator app |
 | Secret | `SMTP_PASSWORD` | the SMTP account's password |
 | Secret | `REPORT_EMAIL` | where the daily usage report goes at midnight (Brasília); empty, no report |
+| Secret | `VAPID_PRIVATE_KEY` | signs the rotation notifications (generate with `cargo run -- vapid-key` in `api/back`); empty, alerts only by email. Changing it cancels every existing subscription |
 
 See [environment-variables.md](environment-variables.md). Changing them takes effect
 on the next deploy. Until they are set, the site works but asking for the link answers
