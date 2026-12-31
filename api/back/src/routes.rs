@@ -8,7 +8,7 @@ use axum::{
     extract::{Path, Query, State},
     http::StatusCode,
     response::{IntoResponse, Response},
-    routing::{delete, get, post},
+    routing::{delete, get, post, put},
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -16,6 +16,7 @@ use sqlx::PgPool;
 
 use crate::{
     account,
+    alerts::{self, Push},
     catalog::{Catalog, CatalogError, DropQuery},
     collection,
     mail::Mailer,
@@ -32,6 +33,8 @@ pub struct AppState {
     pub public_url: Arc<str>,
     /// Oferece e aceita o link no e-mail (`AUTH_EMAIL=on`).
     pub auth_email: bool,
+    /// Notificações no aparelho (`VAPID_PRIVATE_KEY`). Sem a chave, só e-mail.
+    pub push: Option<Arc<Push>>,
 }
 
 pub fn router(state: AppState) -> Router {
@@ -64,6 +67,10 @@ pub fn router(state: AppState) -> Router {
                     "/account/totp",
                     post(account::add_totp).delete(account::remove_totp),
                 )
+                .route("/alerts", get(alerts::config))
+                .route("/alerts/push", put(alerts::put_push))
+                .route("/alerts/email", put(alerts::put_email))
+                .route("/alerts/unsubscribe", post(alerts::unsubscribe))
                 .route(
                     "/progress",
                     get(account::get_progress).put(account::put_progress),

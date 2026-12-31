@@ -11,6 +11,9 @@ pub struct Config {
     pub auth_email: bool,
     /// Para onde vai o relatório diário de uso. Sem ele, o relatório não é mandado.
     pub report_email: Option<String>,
+    /// Chave que assina as notificações no aparelho (`servico vapid-key` gera uma). Sem
+    /// ela, os avisos de rotação vão só por e-mail.
+    pub vapid_private_key: Option<String>,
     pub smtp: SmtpConfig,
 }
 
@@ -86,6 +89,7 @@ impl Config {
             public_url,
             auth_email,
             report_email: var("REPORT_EMAIL"),
+            vapid_private_key: var("VAPID_PRIVATE_KEY"),
             smtp,
         })
     }
