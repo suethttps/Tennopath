@@ -5,10 +5,10 @@
  * was made in, so marks expire by themselves, even with the site closed.
  *
  * The fixed lists below come from the official wiki (The Steel Path, Palladino, Archimedean
- * Yonta, Acrithis) and are kept by hand; names are DE's own. What changes with no fixed
+ * Yonta, Acrithis, Bird 3) and are kept by hand; names are DE's own. What changes with no fixed
  * calendar comes from the service (`/api/vendors`).
  */
-import type { Reported } from '../types'
+import type { NatahReport, Reported } from '../types'
 import type { Text } from './i18n'
 import type { Progress } from './progress'
 
@@ -49,6 +49,8 @@ export const CURRENCY = {
   yontaKuva: ['Adorno de Pluma do Void', 'Voidplume Pinion'],
   yonta: ['Plasma Thrax Lunar', 'Lua Thrax Plasm'],
   acrithis: ['Garra de Pathos', 'Pathos Clamp'],
+  bird3: ['Reputação com a Cavia', 'Cavia Standing'],
+  natahgasa: ['Recursos de Tau', 'Tau resources'],
 } satisfies Record<string, Text>
 
 const RIVEN = {
@@ -159,6 +161,27 @@ export function acrithisWeek(reported: Reported | null | undefined, now: number)
   return known
     ? { known, offers: reported.items.map((n) => ACRITHIS_WEEKLY[n] ?? offer('week', n, undefined, [n, n])) }
     : { known, offers: Object.values(ACRITHIS_WEEKLY) }
+}
+
+/** A Monday at 00:00 UTC that starts Bird 3's 3-week cycle of Archon Shards. */
+const BIRD3_EPOCH = Date.UTC(2022, 8, 12)
+/** One per week, in this order, for 30,000 Cavia Standing (Rank 5 - Illuminate). */
+const BIRD3_SHARDS: Text[] = [
+  ['Fragmento de Arconte (Cerúleo)', 'Azure Archon Shard'],
+  ['Fragmento de Arconte (Âmbar)', 'Amber Archon Shard'],
+  ['Fragmento de Arconte (Carmesim)', 'Crimson Archon Shard'],
+]
+
+/** Bird 3's shard of this week (`ahead` = 0) or of the next ones. The mark has one id, so it renews weekly. */
+export function bird3Shard(now: number, ahead = 0): Offer {
+  const weeks = Math.floor((weekStart(now) - BIRD3_EPOCH) / WEEK) + ahead
+  const n = BIRD3_SHARDS.length
+  return offer('week', 'archon-shard', 30_000, BIRD3_SHARDS[((weeks % n) + n) % n])
+}
+
+/** Natahgasa's offers this week, if someone already reported them on the wiki. */
+export function natahgasaWeek(reported: NatahReport | null | undefined, now: number): NatahReport | null {
+  return reported != null && reported.observed >= weekStart(now) && reported.observed <= now ? reported : null
 }
 
 /** Relays and hubs where Baro and Varzia stay. */

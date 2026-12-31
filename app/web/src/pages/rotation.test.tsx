@@ -1,7 +1,7 @@
 import { act, fireEvent, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mergeProgress, parseProgress, progress } from '../lib/progress'
-import { acrithisWeek, countdown, teshinItem, weekStart } from '../lib/rotation'
+import { acrithisWeek, bird3Shard, countdown, natahgasaWeek, teshinItem, weekStart } from '../lib/rotation'
 import { mockFetch } from '../test/fetch'
 import { renderAt } from '../test/render'
 import type { Vendors } from '../types'
@@ -18,6 +18,15 @@ const stock: Vendors = {
   },
   circuit: [{ activation: MONDAY, expiry: NEXT_MONDAY, normal: [offer('Nekros')], hard: [offer('Vectis')] }],
   acrithis: { observed: MONDAY, items: ['Forma', 'Something New'] },
+  natahgasa: {
+    observed: MONDAY,
+    offers: [
+      {
+        id: 'Vosfor Cache', name: 'Cache de Vosfor', name_en: 'Vosfor Cache', image: null, quantity: 5,
+        costs: [{ name: 'Amniótica Universal', name_en: 'Universal Amniotika', amount: 50 }, { name: 'Vitalizador Sentient', name_en: 'Sentient Vitalizer', amount: 450 }],
+      },
+    ],
+  },
 }
 const card = (name: string) => within(screen.getByRole('region', { name }))
 const box = (vendor: string, name: string | RegExp) => card(vendor).getByRole('checkbox', { name })
@@ -104,6 +113,20 @@ describe('Vendor rotation', () => {
     expect(card('O Circuito').getByText('Esperando o estoque novo.')).toBeInTheDocument()
   })
 
+  it('Bird 3 sells the shard of the week, and Natahgasa what was reported', async () => {
+    await open()
+    expect(box('Bird 3', /Carmesim/).closest('label')).toHaveTextContent('30.000')
+    expect(card('Bird 3').getByText(/Cerúleo\) → Fragmento de Arconte \(Âmbar/)).toBeInTheDocument()
+    const vosfor = box('Natahgasa', /5x Cache de Vosfor/)
+    expect(vosfor.closest('label')).toHaveTextContent('50 Amniótica Universal + 450 Vitalizador Sentient')
+    fireEvent.click(vosfor)
+    fireEvent.click(box('Bird 3', /Carmesim/))
+    await at(NEXT_MONDAY)
+    // next week: the other color, and Natahgasa waits for a new report
+    expect(box('Bird 3', /Cerúleo/)).not.toBeChecked()
+    expect(card('Natahgasa').getByText(/Ninguém informou na wiki/)).toBeInTheDocument()
+  })
+
   it('without the service, the fixed lists still work', async () => {
     mockFetch({})
     renderAt('/rotation')
@@ -128,6 +151,16 @@ describe('rotation rules', () => {
     expect(acrithisWeek(stock.acrithis, WEDNESDAY).offers.map((o) => o.name[1])).toEqual(['Forma Blueprint', 'Something New'])
     expect(acrithisWeek(stock.acrithis, NEXT_MONDAY)).toMatchObject({ known: false })
     expect(acrithisWeek(stock.acrithis, NEXT_MONDAY).offers).toHaveLength(15)
+  })
+
+  it('follows Bird 3’s 3 weeks and uses Natahgasa’s report only in its own week', () => {
+    expect(bird3Shard(WEDNESDAY).name[1]).toBe('Crimson Archon Shard')
+    expect(bird3Shard(WEDNESDAY, 1).name[1]).toBe('Azure Archon Shard')
+    expect(bird3Shard(Date.UTC(2022, 8, 12)).name[1]).toBe('Azure Archon Shard')
+    expect(bird3Shard(WEDNESDAY, 3)).toEqual(bird3Shard(WEDNESDAY))
+    expect(natahgasaWeek(stock.natahgasa, WEDNESDAY)).toBe(stock.natahgasa)
+    expect(natahgasaWeek(stock.natahgasa, NEXT_MONDAY)).toBeNull()
+    expect(natahgasaWeek(null, WEDNESDAY)).toBeNull()
   })
 
   it('writes the time left', () => {

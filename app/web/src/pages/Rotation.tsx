@@ -7,10 +7,11 @@ import { displayName } from '../lib/names'
 import { progress, useProgress } from '../lib/progress'
 import {
   ACRITHIS_DAILY, CURRENCY, DAY, PALLADINO, TESHIN_FIXED, WEEK, YONTA_ONCE, YONTA_WEEKLY,
-  acrithisWeek, boughtAt, buyKey, countdown, cycleStart, dayStart, isBought, place, teshinItem, weekStart, type Offer,
+  acrithisWeek, bird3Shard, boughtAt, buyKey, countdown, cycleStart, dayStart, isBought, natahgasaWeek, place, teshinItem,
+  weekStart, type Offer,
 } from '../lib/rotation'
 import { formatStat } from '../lib/stats'
-import type { CircuitChoice, Trader, VendorOffer } from '../types'
+import type { CircuitChoice, NatahOffer, Trader, VendorOffer } from '../types'
 
 /** The current time, updated so that countdowns move and stocks renew with the page open. */
 function useNow(): number {
@@ -37,6 +38,7 @@ export default function Rotation() {
   const reported = acrithisWeek(data?.acrithis, now)
   const circuit = data?.circuit.find((w) => w.activation <= now && now < w.expiry)
   const next = [1, 2, 3].map((n) => tr(teshinItem(now, n).name)).join(' → ')
+  const natahgasa = natahgasaWeek(data?.natahgasa, now)
   const waiting = error
     ? t('Não foi possível ler o estoque agora.', 'Could not read the stock right now.')
     : data
@@ -87,6 +89,13 @@ export default function Rotation() {
             <Offers vendor="acrithis" offers={ACRITHIS_DAILY} now={now} />
           </Vendor>
 
+          <Vendor name="Bird 3" where={t('Sanctum Anatomica, Deimos', 'Sanctum Anatomica, Deimos')} currency={tr(CURRENCY.bird3)} renews={week}>
+            <Offers vendor="bird3" offers={[bird3Shard(now)]} now={now} note={t('fragmento da semana, Rank 5', 'shard of the week, Rank 5')} />
+            <p className="muted">
+              {t('Próximas semanas:', 'Next weeks:')} {[1, 2].map((n) => tr(bird3Shard(now, n).name)).join(' → ')}
+            </p>
+          </Vendor>
+
         </div>
         <div>
           <Vendor name="Archimedean Yonta" where="Chrysalith, Zariman" currency={tr(CURRENCY.yontaKuva)} renews={week}>
@@ -107,14 +116,37 @@ export default function Rotation() {
             )}
           </Vendor>
 
+          <Vendor name="Natahgasa" where={t('Natahgasa, Tau', 'Natahgasa, Tau')} currency={tr(CURRENCY.natahgasa)} renews={week}>
+            {natahgasa ? (
+              <>
+                <NatahStock offers={natahgasa.offers} since={weekStart(now)} />
+                <p className="muted">
+                  {t(
+                    'As ofertas e os preços desta semana, informados por jogadores na wiki. Precisa do Rank 5 com a Aliança Fornax.',
+                    'This week’s offers and prices, reported by players on the wiki. Requires Rank 5 with the Fornax Alliance.',
+                  )}
+                </p>
+              </>
+            ) : (
+              <p className="muted">
+                {data
+                  ? t(
+                      'Ela sorteia 9 ofertas e os preços toda semana. Ninguém informou na wiki as de agora.',
+                      'She draws 9 offers and their prices every week. Nobody has reported the current ones on the wiki yet.',
+                    )
+                  : waiting}
+              </p>
+            )}
+          </Vendor>
+
           <BaroCard trader={data?.baro} now={now} waiting={waiting} />
           <VarziaCard trader={data?.varzia} now={now} waiting={waiting} />
         </div>
       </div>
       <p className="note">
         {t(
-          'Estoque de Baro, Varzia e do Circuito: Digital Extremes. Listas dos outros vendedores: ',
-          'Baro’s, Varzia’s and The Circuit’s stock: Digital Extremes. The other vendors’ lists: ',
+          'Estoque de Baro, Varzia e do Circuito, e os nomes dos itens: Digital Extremes. Listas dos outros vendedores e os relatos da Acrithis e da Natahgasa: ',
+          'Baro’s, Varzia’s and The Circuit’s stock, and the item names: Digital Extremes. The other vendors’ lists and the reports for Acrithis and Natahgasa: ',
         )}
         <a href="https://wiki.warframe.com" target="_blank" rel="noopener noreferrer">
           WARFRAME Wiki
@@ -191,7 +223,7 @@ function Offers({ vendor, offers, now, note }: { vendor: string; offers: Offer[]
           id={buyKey(vendor, o.id)}
           name={tr(o.name)}
           since={cycleStart(o.every, now)}
-          price={o.price}
+          price={o.price && int(Number(o.price))}
           detail={o.limit ? t(`até ${o.limit} por semana`, `up to ${o.limit} per week`) : note}
         />
       ))}
@@ -245,6 +277,23 @@ function Stock({ vendor, offers, since, price }: { vendor: string; offers: Vendo
     <ul className="node-list vendor-list">
       {offers.map((o) => (
         <Row key={o.id} id={buyKey(vendor, o.id)} name={displayName(o)} image={o.image} since={since} price={price(o)} showLast />
+      ))}
+    </ul>
+  )
+}
+
+function NatahStock({ offers, since }: { offers: NatahOffer[]; since: number }) {
+  return (
+    <ul className="node-list vendor-list">
+      {offers.map((o) => (
+        <Row
+          key={o.id}
+          id={buyKey('natahgasa', o.id)}
+          name={`${o.quantity > 1 ? `${o.quantity}x ` : ''}${displayName(o)}`}
+          image={o.image}
+          since={since}
+          detail={o.costs.map((c) => `${int(c.amount)} ${t(c.name, c.name_en)}`).join(' + ')}
+        />
       ))}
     </ul>
   )

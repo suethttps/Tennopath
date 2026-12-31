@@ -170,5 +170,16 @@ export type CircuitChoice = Pick<VendorOffer, 'id' | 'name' | 'name_en' | 'image
 export type CircuitWeek = { activation: number; expiry: number; normal: CircuitChoice[]; hard: CircuitChoice[] }
 /** Acrithis's weekly draw, as players reported it on the wiki. */
 export type Reported = { observed: number; items: string[] }
+/** One of the two Tau resources a Natahgasa offer costs. `name`: DE's, or the wiki's when DE has none. */
+export type NatahCost = { name: string; name_en: string; amount: number }
+export type NatahOffer = Pick<VendorOffer, 'id' | 'name' | 'name_en' | 'image'> & { quantity: number; costs: NatahCost[] }
+/** Natahgasa's weekly draw, as players reported it on the wiki. */
+export type NatahReport = { observed: number; offers: NatahOffer[] }
 /** `GET /api/vendors`. `null` = the service has not read it yet. */
-export type Vendors = { baro: Trader | null; varzia: Trader | null; circuit: CircuitWeek[]; acrithis: Reported | null }
+export type Vendors = {
+  baro: Trader | null
+  varzia: Trader | null
+  circuit: CircuitWeek[]
+  acrithis: Reported | null
+  natahgasa?: NatahReport | null
+}
