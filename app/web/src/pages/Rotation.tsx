@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { api } from '../api'
+import { AlertsPanel } from '../components/Alerts'
 import { WikiLink } from '../components/WikiLink'
 import { useAsync } from '../components/ui'
 import { langTag, t, tr } from '../lib/i18n'
@@ -58,6 +59,7 @@ export default function Rotation() {
           </p>
         </div>
       </div>
+      <AlertsPanel />
       <div className="vendors">
         <div>
           <Vendor name="Teshin" wiki="The Steel Path" where={t('Qualquer Relay', 'Any Relay')} currency={tr(CURRENCY.teshin)} renews={week}>

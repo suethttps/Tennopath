@@ -2941,6 +2941,59 @@ html {
 .vendor-more .muted {
   margin-bottom: 8px;
 }
+/* the "Alerts" panel on the rotation page */
+.alerts {
+  margin-bottom: 16px;
+}
+.alerts summary {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  cursor: pointer;
+}
+.alerts summary::-webkit-details-marker {
+  display: none;
+}
+.alerts summary h2 {
+  margin: 0;
+}
+.alerts summary h2::before {
+  content: '▸ ';
+  color: var(--gold);
+}
+.alerts[open] summary h2::before {
+  content: '▾ ';
+}
+.alerts p {
+  margin: 12px 0 0;
+}
+.alerts-table {
+  margin-top: 12px;
+  border-collapse: collapse;
+}
+.alerts-table th,
+.alerts-table td {
+  padding: 6px 14px 6px 0;
+  text-align: left;
+}
+.alerts-table td {
+  text-align: center;
+}
+.alerts-table thead th {
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--muted);
+}
+.alerts-table tbody th {
+  font-weight: 600;
+}
+.alerts-table input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--gold);
+}
 @media (max-width: 1000px) {
   .vendors {
     grid-template-columns: minmax(0, 1fr);
