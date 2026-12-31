@@ -1,4 +1,5 @@
-//! Vendors' stock: a trimmed copy of DE's worldState and of the wiki page about Acrithis.
+//! Vendors' stock: a trimmed copy of DE's worldState and of the wiki pages about Acrithis
+//! and Natahgasa.
 mod common;
 
 use std::sync::Arc;
@@ -48,7 +49,7 @@ async fn names_what_the_vendors_have(_: PgPoolOptions, opts: PgConnectOptions) {
     let pool = pool(opts).await;
     assert_eq!(
         vendors(&pool, "pt").await,
-        json!({ "baro": null, "varzia": null, "circuit": [], "acrithis": null })
+        json!({ "baro": null, "varzia": null, "circuit": [], "acrithis": null, "natahgasa": null })
     );
 
     sqlx::query(
@@ -139,4 +140,52 @@ async fn names_what_the_vendors_have(_: PgPoolOptions, opts: PgConnectOptions) {
     // DE down: the previous stock stays
     assert!(vendors::refresh_world(&pool, &world).await.is_err());
     assert_eq!(vendors(&pool, "pt").await["baro"]["node"], "PlutoHUB");
+}
+
+#[sqlx::test(migrations = false)]
+async fn natahgasa_with_des_names(_: PgPoolOptions, opts: PgConnectOptions) {
+    let pool = pool(opts).await;
+    sqlx::query(
+        "INSERT INTO store_names (unique_name, locale, export, name) VALUES
+           ('/Lotus/FormaAura', 'en', 'ExportResources', 'Omni Forma'),
+           ('/Lotus/FormaAura', 'pt', 'ExportResources', 'Forma Ômnica'),
+           ('/Lotus/Chips', 'en', 'ExportResources', 'Chips'),
+           ('/Lotus/Chips', 'pt', 'ExportResources', 'Fichas')",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query("INSERT INTO images (unique_name, texture, url) VALUES ('/Lotus/FormaAura', 'x', 'https://img/forma.png')")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/api.php"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "query": { "pages": [{
+            "title": "Natahgasa",
+            "revisions": [{ "revid": 1, "slots": { "main": { "content":
+                "Weekly Rotation - Updated December, 28th\n\
+                 {{OfferingsBox|AuraForma.png|Omni Forma|Omni Forma|Chips|29740|currency2=Universal Amniotika|cost2=70}}" } } }]
+        }] } })))
+        .mount(&server)
+        .await;
+    let wiki = WikiClient::new(&server.uri(), "test").without_pause();
+    vendors::refresh_natahgasa(&pool, &wiki).await.unwrap();
+
+    let body = vendors(&pool, "pt").await;
+    let observed = body["natahgasa"]["observed"].as_i64().unwrap();
+    assert_eq!(observed % 86_400_000, 0, "midnight UTC");
+    assert_eq!(
+        body["natahgasa"]["offers"],
+        json!([{
+            "id": "Omni Forma", "name": "Forma Ômnica", "name_en": "Omni Forma",
+            "image": "https://img/forma.png", "quantity": 1,
+            "costs": [
+                { "name": "Fichas", "name_en": "Chips", "amount": 29740 },
+                // DE does not name it yet: stays as the wiki wrote it
+                { "name": "Universal Amniotika", "name_en": "Universal Amniotika", "amount": 70 }
+            ]
+        }])
+    );
 }
