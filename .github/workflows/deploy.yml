@@ -103,6 +103,8 @@ jobs:
       # AUTH_EMAIL=on liga o login por e-mail; vazio, o site oferece só o app autenticador.
       # REPORT_EMAIL (secret, para o endereço não ficar público): para onde vai o relatório
       # diário de uso; vazio, não manda.
+      # VAPID_PRIVATE_KEY (secret): assina as notificações de rotação no aparelho; vazio, os
+      # avisos vão só por e-mail. Trocar a chave cancela as inscrições que já existem.
       - name: Configurar o e-mail
         env:
           SMTP_HOST: ${{ vars.SMTP_HOST }}
@@ -113,9 +115,10 @@ jobs:
           MAIL_FROM: ${{ vars.MAIL_FROM }}
           AUTH_EMAIL: ${{ vars.AUTH_EMAIL }}
           REPORT_EMAIL: ${{ secrets.REPORT_EMAIL }}
+          VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
         run: |
-          printf 'SMTP_HOST=%s\nSMTP_PORT=%s\nSMTP_TLS=%s\nSMTP_USER=%s\nSMTP_PASSWORD=%s\nMAIL_FROM=%s\nAUTH_EMAIL=%s\nREPORT_EMAIL=%s\n' \
-            "$SMTP_HOST" "$SMTP_PORT" "$SMTP_TLS" "$SMTP_USER" "$SMTP_PASSWORD" "$MAIL_FROM" "$AUTH_EMAIL" "$REPORT_EMAIL" \
+          printf 'SMTP_HOST=%s\nSMTP_PORT=%s\nSMTP_TLS=%s\nSMTP_USER=%s\nSMTP_PASSWORD=%s\nMAIL_FROM=%s\nAUTH_EMAIL=%s\nREPORT_EMAIL=%s\nVAPID_PRIVATE_KEY=%s\n' \
+            "$SMTP_HOST" "$SMTP_PORT" "$SMTP_TLS" "$SMTP_USER" "$SMTP_PASSWORD" "$MAIL_FROM" "$AUTH_EMAIL" "$REPORT_EMAIL" "$VAPID_PRIVATE_KEY" \
             | ssh servidor 'umask 077 && cat > tennopath/.env.smtp'
 
       - name: Subir as imagens
