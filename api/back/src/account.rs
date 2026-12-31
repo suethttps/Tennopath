@@ -38,7 +38,7 @@ const ISSUER: &str = "Tennos Path";
 /// O progresso de alguém com tudo marcado fica bem abaixo disso.
 pub const MAX_PROGRESS_BYTES: usize = 1024 * 1024;
 
-fn new_token() -> String {
+pub(crate) fn new_token() -> String {
     let mut bytes = [0u8; 32];
     getrandom::fill(&mut bytes).expect("gerador de números aleatórios do sistema");
     bytes.iter().map(|b| format!("{b:02x}")).collect()
@@ -195,7 +195,7 @@ async fn send_link(
 /// HTML do e-mail, com o visual do site. Os textos entram já escapados.
 const LOGIN_HTML: &str = include_str!("templates/login.html");
 
-fn escape(text: &str) -> String {
+pub(crate) fn escape(text: &str) -> String {
     text.replace('&', "&amp;")
         .replace('<', "&lt;")
         .replace('>', "&gt;")
@@ -277,6 +277,7 @@ fn login_mail(to: &str, site: &str, token: &str, pt: bool, purpose: Purpose) -> 
         subject: subject.into(),
         text: format!("{title}\n\n{intro}\n\n{link}\n\n{outro}\n\n{footer}\n"),
         html,
+        unsubscribe: None,
     }
 }
 
@@ -818,6 +819,11 @@ pub async fn remove_email(State(s): State<AppState>, session: Session) -> ApiRes
     done.ok_or_else(last_method)?;
     sqlx::query("DELETE FROM login_tokens WHERE email = $1")
         .bind(&session.email)
+        .execute(&s.pool)
+        .await?;
+    // os avisos iam para esse e-mail
+    sqlx::query("DELETE FROM email_alerts WHERE account_id = $1")
+        .bind(session.account_id)
         .execute(&s.pool)
         .await?;
     Ok(Json(account_info(&s, session.account_id).await?))

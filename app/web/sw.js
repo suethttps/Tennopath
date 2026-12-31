@@ -10,6 +10,9 @@
  *
  * Nunca passa pelo cache: conta, login e progresso (`/api/auth`, `/api/progress`, `/api/account`),
  * nem nada que não seja GET.
+ *
+ * Também mostra os avisos de rotação (Web Push): o back manda `{title, body, url, tag}`, e tocar
+ * na notificação abre a página (ou volta para a aba que já está aberta).
  */
 
 const VERSION = '__VERSION__'
@@ -45,6 +48,41 @@ self.addEventListener('activate', (event) => {
 // a página pede para a versão nova assumir (botão "Atualizar")
 self.addEventListener('message', (event) => {
   if (event.data === 'skip-waiting') self.skipWaiting()
+})
+
+self.addEventListener('push', (event) => {
+  let data = {}
+  try {
+    data = event.data ? event.data.json() : {}
+  } catch {
+    // sem JSON: mostra o aviso padrão
+  }
+  const title = data.title || 'Tennos Path'
+  event.waitUntil(
+    self.registration.showNotification(title, {
+      body: data.body || '',
+      tag: data.tag || 'rotation',
+      icon: '/brand/icon-192.png',
+      data: { url: data.url || '/rotation' },
+    }),
+  )
+})
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close()
+  const url = new URL(event.notification.data?.url || '/rotation', self.location.origin).href
+  event.waitUntil(
+    (async () => {
+      const open = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+      const tab = open.find((c) => c.url === url) || open[0]
+      if (tab) {
+        await tab.focus()
+        if (tab.url !== url && 'navigate' in tab) await tab.navigate(url)
+        return
+      }
+      await self.clients.openWindow(url)
+    })(),
+  )
 })
 
 self.addEventListener('fetch', (event) => {

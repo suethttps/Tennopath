@@ -163,6 +163,12 @@ Each project takes care of its own artifacts. A new service in `api/` must bring
     purchase limit are left out.
   - **Current stock:** Baro, Varzia, The Circuit, and Acrithis's and Natahgasa's draws come
     from `/api/vendors`. A wiki report only counts in the week it was made. Without it, the fixed lists still work.
+  - **Alerts:** the *Avisos* panel (`src/components/Alerts.tsx`, `src/lib/alerts.ts`) lets
+    the player pick, per vendor, a notification on this device (Web Push, no account
+    needed) and/or an email (accounts with an email). Push needs the service worker, so
+    it only works in the production build; on iPhone and iPad only with the app on the
+    Home Screen. `sw.js` shows the notification and opens `/rotation` when it is tapped.
+    The email's "stop" link opens `/alerts/off?token=`, which turns them off with one click.
 - **Missions without XP:** each planet panel has a short notice naming the missions that
   give no mastery XP, from `NO_XP` in `src/lib/starChart.ts`. It is kept by hand, because
   the service only stores the missions that give XP.
@@ -306,6 +312,22 @@ Each project takes care of its own artifacts. A new service in `api/` must bring
   accounts, how many sign in by email, app or both, and the last 7 days. Each day is
   sent once (`daily_usage.reported_at`); on start it sends yesterday's if it was not
   sent, and if SMTP fails it tries again every 15 minutes.
+- `src/alerts.rs`: rotation alerts (`0007_alerts.sql`). Every 2 minutes the back reads
+  `/vendors` from the data_warframe and compares each vendor's mark with the last one
+  seen (`vendor_seen`): the week for Teshin and Bird 3, the activation for The Circuit,
+  Baro (only while he is here) and Varzia, and the reported week for Acrithis and
+  Natahgasa. A changed mark becomes a row in `vendor_news`; the first read of a vendor
+  only stores it. Once no news has come for 10 minutes, every subscriber gets one
+  alert with the news of the vendors they picked (so Monday's reset goes together), and
+  `last_news` keeps it from going twice; news older than a day is not sent.
+  - **Push:** `push_alerts` keeps the browser's endpoint, its keys and the vendors, with
+    no account. The message is encrypted for the browser (RFC 8291) and signed with
+    VAPID (`VAPID_PRIVATE_KEY`, through `web-push-native`, pure Rust). Only endpoints of
+    the browsers' push services are accepted (Google, Mozilla, Apple, Microsoft); one
+    that answers `404`/`410` is deleted. Without the key, push is off.
+  - **Email:** `email_alerts` goes to the account's email (already confirmed by the
+    sign-in link), with `List-Unsubscribe` for the one-click button of Gmail and others.
+    Removing the email from the account or deleting it removes the alerts.
 - `src/account.rs`: accounts, sessions and the saved progress (`0003_accounts.sql`,
   `0004_totp.sql`, `0005_link_methods.sql`).
   - **Both ways on one account:** an account has an email, a username with a TOTP
@@ -348,6 +370,10 @@ Each project takes care of its own artifacts. A new service in `api/` must bring
 | GET | `/api/drops?name=<name>` | Where something drops, by its English name, such as a relic |
 | GET | `/api/mastery` | The items that give mastery, with parts, update and regions, and the star chart missions (`nodes`) |
 | GET | `/api/vendors` | What Baro, Varzia, The Circuit, Acrithis and Natahgasa have now (`null` = not read yet) |
+| GET | `/api/alerts` | `{push_key, email}`: the VAPID public key (`null` = push off) and, for an account with an email, `{address, vendors}` |
+| PUT | `/api/alerts/push` | `{endpoint, keys: {p256dh, auth}, vendors, lang}`: subscribes this browser to the vendors (empty list cancels; `400` unknown push service or vendor; `404` push off) |
+| PUT | `/api/alerts/email` | `{vendors, lang}`: email alerts for the signed-in account (empty list turns off; `409` no email) |
+| POST | `/api/alerts/unsubscribe` | `{token}` or `?token=`: the email's stop link, no sign-in needed (`204`) |
 | GET | `/api/auth/methods` | `{email, totp}`: which ways to sign in are on |
 | POST | `/api/auth/totp/setup` | `{username}`: checks the name is free and returns `{username, secret, uri, qr}` (`409` taken) |
 | POST | `/api/auth/totp/register` | `{username, secret, code}`: creates the account if the code matches, and signs in (`{name}` + `created: true` + cookie) |

@@ -202,6 +202,7 @@ pub fn mail(to: &str, s: &Stats) -> Mail {
         subject: format!("Tennos Path: uso em {day}"),
         text,
         html,
+        unsubscribe: None,
     }
 }
 

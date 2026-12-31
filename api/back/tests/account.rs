@@ -48,6 +48,7 @@ async fn site_with(
         mailer: mailer.clone(),
         public_url: public_url.into(),
         auth_email,
+        push: None,
     });
     Site { app, pool, mailer }
 }
@@ -842,6 +843,7 @@ fn site_with_pool(site: &Site, auth_email: bool) -> Router {
         mailer: site.mailer.clone(),
         public_url: "http://localhost:5173".into(),
         auth_email,
+        push: None,
     })
 }
 

@@ -85,6 +85,7 @@ The back address the Vite development server forwards `/api/*` requests to.
 | `SMTP_PASSWORD` | Depends on the provider | — | **Yes** | `src/config.rs` |
 | `MAIL_FROM` | In production | `Tennos Path <no-reply@localhost>` | No | `src/config.rs` |
 | `REPORT_EMAIL` | No | — (no report) | **Yes** | `src/config.rs` |
+| `VAPID_PRIVATE_KEY` | For notifications | — (alerts only by email) | **Yes** | `src/config.rs` |
 
 ### `API_PORT`
 
@@ -139,6 +140,16 @@ midnight in Brasília through the same SMTP as the sign-in link. Empty, no repor
 sent, which is the default in development. In production it comes from the
 `REPORT_EMAIL` **secret** of the `producao` environment, so the address stays out of
 the public repository and the logs.
+
+### `VAPID_PRIVATE_KEY`
+
+Private key (P-256, 32 bytes in base64url) that signs the rotation notifications sent
+to the browsers' push services; the browser subscribes with the matching public key,
+which `/api/alerts` serves. `cargo run -- vapid-key` in `api/back` prints a new one.
+Empty, there are no notifications and rotation alerts go only by email. Development
+uses a public key in `mise.toml`; production uses the `VAPID_PRIVATE_KEY` **secret** of
+the `producao` environment. Changing the key cancels every subscription: the browsers
+subscribe again when the player checks a vendor.
 
 ### `SMTP_HOST` / `SMTP_PORT` / `SMTP_TLS` / `SMTP_USER` / `SMTP_PASSWORD`
 

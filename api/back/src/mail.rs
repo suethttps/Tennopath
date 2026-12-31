@@ -1,11 +1,14 @@
-//! Envio do link mágico por e-mail. Em dev vai para o Mailpit; nos testes, para a memória.
+//! Envio de e-mail (link mágico, relatório e avisos). Em dev vai para o Mailpit; nos testes, para a memória.
 
 use std::{future::Future, pin::Pin, sync::Mutex};
 
 use anyhow::Context;
 use lettre::{
     AsyncSmtpTransport, AsyncTransport, Message, Tokio1Executor,
-    message::{Mailbox, MultiPart},
+    message::{
+        Mailbox, MultiPart,
+        header::{HeaderName, HeaderValue},
+    },
     transport::smtp::authentication::Credentials,
 };
 
@@ -18,6 +21,9 @@ pub struct Mail {
     pub subject: String,
     pub text: String,
     pub html: String,
+    /// Link para parar de receber (avisos): vai no cabeçalho `List-Unsubscribe`, e o
+    /// Gmail e outros mostram o botão de cancelar e mandam o POST de um clique.
+    pub unsubscribe: Option<String>,
 }
 
 pub type SendFuture<'a> = Pin<Box<dyn Future<Output = anyhow::Result<()>> + Send + 'a>>;
@@ -53,11 +59,23 @@ impl SmtpMailer {
 impl Mailer for SmtpMailer {
     fn send(&self, mail: Mail) -> SendFuture<'_> {
         Box::pin(async move {
-            let message = Message::builder()
+            let mut builder = Message::builder()
                 .from(self.from.clone())
                 .to(mail.to.parse().context("destino inválido")?)
-                .subject(mail.subject)
-                .multipart(MultiPart::alternative_plain_html(mail.text, mail.html))?;
+                .subject(mail.subject);
+            if let Some(link) = mail.unsubscribe {
+                builder = builder
+                    .raw_header(HeaderValue::new(
+                        HeaderName::new_from_ascii_str("List-Unsubscribe"),
+                        format!("<{link}>"),
+                    ))
+                    .raw_header(HeaderValue::new(
+                        HeaderName::new_from_ascii_str("List-Unsubscribe-Post"),
+                        "List-Unsubscribe=One-Click".into(),
+                    ));
+            }
+            let message =
+                builder.multipart(MultiPart::alternative_plain_html(mail.text, mail.html))?;
             self.transport.send(message).await?;
             Ok(())
         })

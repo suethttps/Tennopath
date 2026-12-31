@@ -1,6 +1,7 @@
 use std::{net::SocketAddr, sync::Arc};
 
 use buildsframe_api::{
+    alerts::{self, Push},
     catalog::Catalog,
     config::Config,
     db,
@@ -11,10 +12,12 @@ use buildsframe_api::{
 use tower_http::trace::TraceLayer;
 use tracing_subscriber::EnvFilter;
 
-const USAGE: &str = "uso: servico [serve | report [hoje | ontem | AAAA-MM-DD] [--to e-mail]]
-  serve    sobe a API (padrão)
-  report   manda agora o relatório de uso do dia (padrão: hoje, até a hora atual) para
-           --to ou, sem ele, para REPORT_EMAIL, e termina";
+const USAGE: &str =
+    "uso: servico [serve | report [hoje | ontem | AAAA-MM-DD] [--to e-mail] | vapid-key]
+  serve      sobe a API (padrão)
+  report     manda agora o relatório de uso do dia (padrão: hoje, até a hora atual) para
+             --to ou, sem ele, para REPORT_EMAIL, e termina
+  vapid-key  gera uma chave para VAPID_PRIVATE_KEY (notificações no aparelho) e termina";
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
@@ -26,6 +29,11 @@ async fn main() -> anyhow::Result<()> {
         .init();
 
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.first().map(String::as_str) == Some("vapid-key") {
+        // não precisa de banco nem de configuração
+        println!("{}", Push::new_key());
+        return Ok(());
+    }
     let config = Config::from_env()?;
     match args.first().map(String::as_str) {
         None | Some("serve") if args.len() <= 1 => serve(config).await,
@@ -69,11 +77,20 @@ async fn serve(config: Config) -> anyhow::Result<()> {
         mailer: Arc::new(SmtpMailer::new(&config.smtp)?),
         public_url: config.public_url.clone().into(),
         auth_email: config.auth_email,
+        push: config
+            .vapid_private_key
+            .as_deref()
+            .map(|k| Push::new(k, &config.public_url).map(Arc::new))
+            .transpose()?,
     };
     if let Some(to) = config.report_email.clone() {
         tracing::info!("relatório diário de uso ligado");
         tokio::spawn(report::run(state.pool.clone(), state.mailer.clone(), to));
     }
+    if state.push.is_none() {
+        tracing::info!("sem VAPID_PRIVATE_KEY: avisos de rotação só por e-mail");
+    }
+    tokio::spawn(alerts::run(state.clone()));
     // sem CORS: o site chama a API pela mesma origem (proxy do Vite em dev, nginx em produção),
     // e o cookie da sessão não deve valer para outros sites
     let app = routes::router(state).layer(TraceLayer::new_for_http());

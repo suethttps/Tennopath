@@ -1,5 +1,6 @@
 //! API principal do Tennos Path.
 pub mod account;
+pub mod alerts;
 pub mod catalog;
 pub mod collection;
 pub mod config;

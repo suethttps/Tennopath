@@ -40,6 +40,13 @@ export default function Privacy() {
           'To know whether the site is being used, we count how many times it is opened each day and how many accounts used it that day (each account keeps only the date it was last used). These are only numbers: we do not keep who opened it, nor the IP, and we use no tracking cookies or analytics services.',
         )}
       </p>
+      <h2>{t('Avisos de rotação', 'Rotation alerts')}</h2>
+      <p>
+        {t(
+          'Se você ligar as notificações na página de Rotação, guardamos o endereço que o seu navegador cria no serviço de notificação dele (Google, Mozilla, Apple ou Microsoft), as chaves que cifram a mensagem e os vendedores escolhidos, sem conta e sem saber quem é. A mensagem vai cifrada: o serviço só a entrega. Desmarcar todos apaga a inscrição. Os avisos por e-mail vão para o e-mail da sua conta e param pelo link no fim de cada e-mail, desmarcando no painel ou apagando a conta.',
+          'If you turn on notifications on the Rotation page, we keep the address your browser creates on its notification service (Google, Mozilla, Apple or Microsoft), the keys that encrypt the message and the vendors you picked, with no account and without knowing who you are. The message goes encrypted: the service only delivers it. Unchecking them all deletes the subscription. Email alerts go to your account’s email and stop with the link at the end of each email, by unchecking them in the panel, or by deleting the account.',
+        )}
+      </p>
       <p>
         {t(
           'Não pedimos nem guardamos o login ou a senha da sua conta Warframe. Não vendemos nem compartilhamos seus dados; se você usar o e-mail, ele só passa pelo serviço que entrega a mensagem.',

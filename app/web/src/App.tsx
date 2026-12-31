@@ -17,6 +17,7 @@ import Arsenal from './pages/Arsenal'
 import ItemPage from './pages/ItemPage'
 import Landing, { Home } from './pages/Landing'
 import MasteryGuide from './pages/MasteryGuide'
+import AlertsOff from './pages/AlertsOff'
 import Login from './pages/Login'
 import Planets from './pages/Planets'
 import Privacy from './pages/Privacy'
@@ -70,6 +71,7 @@ export default function App() {
           <Route path="/mods" element={<Navigate to="/mastery" replace />} />
           <Route path="/item" element={<ItemPage />} />
           <Route path="/login" element={<Login />} />
+          <Route path="/alerts/off" element={<AlertsOff />} />
           <Route path="/privacy" element={<Privacy />} />
           <Route path="*" element={<div className="panel empty">{t('Página não encontrada.', 'Page not found.')}</div>} />
         </Routes>
