@@ -15,7 +15,7 @@ import { useAsync } from './ui'
 const int = (n: number) => formatStat(n, 'int')
 
 /** The pages of the menu. */
-const PATHS = ['/mastery', '/arsenal', '/planets', '/regions', '/updates']
+const PATHS = ['/mastery', '/arsenal', '/planets', '/regions', '/updates', '/rotation']
 
 /** One line under the menu, on all of its pages: what is mastered and what is left. */
 export function MasteryLine() {

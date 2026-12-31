@@ -45,6 +45,7 @@ pub fn router(state: AppState) -> Router {
                 .route("/mods", get(mods))
                 .route("/drops", get(drops))
                 .route("/mastery", get(mastery))
+                .route("/vendors", get(vendors))
                 .route("/auth/methods", get(account::methods))
                 .route("/auth/totp/setup", post(account::totp_setup))
                 .route("/auth/totp/register", post(account::totp_register))
@@ -198,6 +199,15 @@ async fn mastery(
     Query(p): Query<LocaleParam>,
 ) -> ApiResult<Json<Value>> {
     let found = s.catalog.mastery(p.get()).await?;
+    Ok(Json((*found).clone()))
+}
+
+/// `GET /api/vendors`: what the vendors with a rotating stock have now.
+async fn vendors(
+    State(s): State<AppState>,
+    Query(p): Query<LocaleParam>,
+) -> ApiResult<Json<Value>> {
+    let found = s.catalog.vendors(p.get()).await?;
     Ok(Json((*found).clone()))
 }
 

@@ -2874,3 +2874,75 @@ html {
     display: none;
   }
 }
+
+/* ---------- vendor rotation ---------- */
+.vendors {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  column-gap: 16px;
+}
+.vendor {
+  display: grid;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.vendor header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 12px;
+}
+.vendor h2,
+.vendor p,
+.vendor h3 {
+  margin: 0;
+}
+.vendor header p {
+  width: 100%;
+  font-size: 13px;
+}
+.vendor > h3 {
+  display: flex;
+  justify-content: space-between;
+}
+.vendor > h3::after {
+  content: none;
+}
+.renews {
+  font-family: var(--font-body);
+  font-size: 13px;
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--muted);
+}
+.renews b {
+  color: var(--gold);
+}
+.vendor-list {
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+}
+.vendor-list img {
+  flex: none;
+  object-fit: contain;
+}
+.vendor-list .num {
+  white-space: nowrap;
+}
+.vendor-more summary {
+  padding: 6px 0;
+  color: var(--gold);
+  cursor: pointer;
+}
+.vendor-more summary .num {
+  color: var(--muted);
+}
+.vendor-more .muted {
+  margin-bottom: 8px;
+}
+@media (max-width: 1000px) {
+  .vendors {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

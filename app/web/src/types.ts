@@ -150,3 +150,36 @@ export type WikiAcquisition = {
 }
 
 export type Drops = { name: string; items: Drop[]; wiki?: WikiAcquisition | null }
+
+/** An item in Baro's or Varzia's stock. */
+export type VendorOffer = {
+  id: string
+  name: string
+  name_en: string
+  image: string | null
+  /** Ducats (Baro) or Regal Aya (Varzia). */
+  prime: number | null
+  /** Credits (Baro) or Aya (Varzia). */
+  regular: number | null
+  /** Sold in every rotation. */
+  always: boolean
+}
+/** Dates in milliseconds. */
+export type Trader = { activation: number; expiry: number; node: string; offers: VendorOffer[] }
+export type CircuitChoice = Pick<VendorOffer, 'id' | 'name' | 'name_en' | 'image'>
+export type CircuitWeek = { activation: number; expiry: number; normal: CircuitChoice[]; hard: CircuitChoice[] }
+/** Acrithis's weekly draw, as players reported it on the wiki. */
+export type Reported = { observed: number; items: string[] }
+/** One of the two Tau resources a Natahgasa offer costs. `name`: DE's, or the wiki's when DE has none. */
+export type NatahCost = { name: string; name_en: string; amount: number }
+export type NatahOffer = Pick<VendorOffer, 'id' | 'name' | 'name_en' | 'image'> & { quantity: number; costs: NatahCost[] }
+/** Natahgasa's weekly draw, as players reported it on the wiki. */
+export type NatahReport = { observed: number; offers: NatahOffer[] }
+/** `GET /api/vendors`. `null` = the service has not read it yet. */
+export type Vendors = {
+  baro: Trader | null
+  varzia: Trader | null
+  circuit: CircuitWeek[]
+  acrithis: Reported | null
+  natahgasa?: NatahReport | null
+}

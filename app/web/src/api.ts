@@ -1,5 +1,5 @@
 import { getLang } from './lib/i18n'
-import type { Drops, Item, MasteryCatalog } from './types'
+import type { Drops, Item, MasteryCatalog, Vendors } from './types'
 
 export type Health = { status: string; version: string }
 
@@ -49,6 +49,8 @@ export const api = {
     (catalog ??= request<MasteryCatalog>('/mastery').finally(() => {
       catalog = undefined
     })),
+  /** What the vendors with a rotating stock have now. Both names come in the answer. */
+  vendors: () => request<Vendors>('/vendors'),
   /** Onde cai um warframe, arma (e suas partes) ou mod. */
   drops: (uniqueName: string) => request<Drops>(`/drops?for=${q(uniqueName)}`),
   /** Onde cai algo pelo nome em inglês da tabela (ex.: uma relíquia). */

@@ -232,6 +232,32 @@ async fn maestria_repassa_o_idioma_e_so_guarda_resposta_completa(
 }
 
 #[sqlx::test(migrations = false)]
+async fn vendors_are_cached_once_complete(_: PgPoolOptions, opts: PgConnectOptions) {
+    let data = MockServer::start().await;
+    let on = || {
+        Mock::given(method("GET"))
+            .and(path("/vendors"))
+            .and(query_param("locale", "en"))
+    };
+    let full = json!({ "baro": {}, "varzia": {}, "acrithis": {} });
+    let partial = json!({ "baro": {}, "varzia": {}, "acrithis": null });
+    on().respond_with(ResponseTemplate::new(200).set_body_json(&partial))
+        .up_to_n_times(1)
+        .mount(&data)
+        .await;
+    on().respond_with(ResponseTemplate::new(200).set_body_json(&full))
+        .expect(1)
+        .mount(&data)
+        .await;
+    let app = app(opts, &data.uri()).await;
+    for expected in [&partial, &full, &full] {
+        let (status, body) = call(&app, "GET", "/api/vendors?locale=en", None).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(&body, expected);
+    }
+}
+
+#[sqlx::test(migrations = false)]
 async fn data_warframe_fora_do_ar_vira_502(_: PgPoolOptions, opts: PgConnectOptions) {
     let app = app(opts, "http://127.0.0.1:9").await;
     let (status, body) = call(&app, "GET", "/api/arsenal", None).await;

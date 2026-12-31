@@ -182,6 +182,7 @@ All of them are read in `src/config.rs`. `RUST_LOG` also applies to it.
 | `DATA_WF_DROPS_URL` | No | `https://www.warframe.com/droptables` | No |
 | `DATA_WF_WIKI_URL` | No | `https://wiki.warframe.com` | No |
 | `DATA_WF_MARKET_URL` | No | `https://api.warframe.market` | No |
+| `DATA_WF_WORLD_URL` | No | `https://api.warframe.com/cdn/worldState.php` | No |
 | `DE_ORIGIN_URL` | No | `https://origin.warframe.com` | No |
 | `DE_CONTENT_URL` | No | `https://content.warframe.com` | No |
 
@@ -227,6 +228,12 @@ Address of the warframe.market API. Its item list says which items are tradeable
 gives the address of their page (see [data-warframe.md](data-warframe.md)). When set and
 empty, the service does not query it, and the site shows no market links. Only change it
 in tests.
+
+### `DATA_WF_WORLD_URL`
+
+DE's worldState, read every 10 minutes for the vendors' current stock (see
+[data-warframe.md](data-warframe.md)). When set and empty, the service does not read it, and
+the Rotation page shows only the vendors with a fixed list. Only change it in tests.
 
 ### `DATA_WF_ADMIN_TOKEN`
 

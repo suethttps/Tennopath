@@ -14,7 +14,10 @@ use serde_json::{Value, json};
 use sqlx::PgPool;
 use time::OffsetDateTime;
 
-use crate::sync::{SyncOutcome, Syncer};
+use crate::{
+    sync::{SyncOutcome, Syncer},
+    vendors,
+};
 
 #[derive(Clone)]
 pub struct AppState {
@@ -35,6 +38,7 @@ pub fn router(state: AppState) -> Router {
         .route("/items/{*unique_name}", get(get_item))
         .route("/drops", get(list_drops))
         .route("/mastery", get(list_mastery))
+        .route("/vendors", get(list_vendors))
         .with_state(state)
 }
 
@@ -491,6 +495,16 @@ async fn list_mastery(
     Ok(Json(
         json!({ "updates": updates, "items": items, "nodes": nodes }),
     ))
+}
+
+// ---------- vendors ----------
+
+/// `GET /vendors`: what Baro, Varzia, The Circuit and Acrithis have now.
+async fn list_vendors(
+    State(s): State<AppState>,
+    Query(p): Query<GetParams>,
+) -> ApiResult<Json<Value>> {
+    Ok(Json(vendors::current(&s.pool, p.locale.as_deref()).await?))
 }
 
 // ---------- drops ----------

@@ -26,7 +26,7 @@ pub const SCHEMA: &str = "warframe";
 
 /// Versão da normalização/conversão. Aumente ao mudar o parser: os exports são
 /// reprocessados na próxima sincronização, mesmo sem update da DE.
-pub const PARSER_VERSION: i32 = 4;
+pub const PARSER_VERSION: i32 = 5;
 
 /// O que vem da wiki tem versão própria (`EXTRACTOR_VERSION`, `READER_VERSION`): mudar o
 /// parser dos exports não obriga a reler centenas de páginas.
@@ -391,6 +391,34 @@ pub async fn replace_part_names(
     .execute(&mut **tx)
     .await?;
     Ok(())
+}
+
+/// Replaces the names that came from one export in one language.
+pub async fn replace_store_names(
+    tx: &mut Transaction<'_, Postgres>,
+    export: &str,
+    locale: &str,
+    names: &[(String, String)],
+) -> sqlx::Result<u64> {
+    sqlx::query("DELETE FROM store_names WHERE export = $1 AND locale = $2")
+        .bind(export)
+        .bind(locale)
+        .execute(&mut **tx)
+        .await?;
+    let (ids, labels): (Vec<&str>, Vec<&str>) =
+        names.iter().map(|(u, n)| (u.as_str(), n.as_str())).unzip();
+    let done = sqlx::query(
+        "INSERT INTO store_names (unique_name, locale, export, name)
+         SELECT u, $1, $2, n FROM UNNEST($3::text[], $4::text[]) AS x(u, n)
+         ON CONFLICT (unique_name, locale) DO NOTHING",
+    )
+    .bind(locale)
+    .bind(export)
+    .bind(&ids)
+    .bind(&labels)
+    .execute(&mut **tx)
+    .await?;
+    Ok(done.rows_affected())
 }
 
 /// Troca a tabela de drops inteira (são ~45 mil linhas).

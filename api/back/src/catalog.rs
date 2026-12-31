@@ -15,6 +15,8 @@ use tokio::sync::Mutex;
 
 /// Tempo que a cópia em memória vale.
 const TTL: Duration = Duration::from_secs(10 * 60);
+/// The vendors' stock changes at a set time, so its copy is short-lived.
+const VENDORS_TTL: Duration = Duration::from_secs(60);
 /// Cabe o catálogo inteiro numa página (máximo do data_warframe).
 const PAGE: usize = 2000;
 /// Consultas de drops guardadas em memória (a tabela só muda quando a DE publica).
@@ -73,6 +75,8 @@ pub struct Catalog {
     drops: Mutex<HashMap<String, CachedDrops>>,
     /// Itens que dão maestria, por idioma.
     mastery: Mutex<HashMap<String, (Instant, Arc<Value>)>>,
+    /// The vendors' current stock, by language.
+    vendors: Mutex<HashMap<String, (Instant, Arc<Value>)>>,
 }
 
 impl Catalog {
@@ -86,6 +90,7 @@ impl Catalog {
             cache: Mutex::new(HashMap::new()),
             drops: Mutex::new(HashMap::new()),
             mastery: Mutex::new(HashMap::new()),
+            vendors: Mutex::new(HashMap::new()),
         }
     }
 
@@ -160,6 +165,27 @@ impl Catalog {
         // sem itens, updates ou missões = ainda sincronizando: tenta de novo na próxima
         let filled = |k: &str| body[k].as_array().is_some_and(|a| !a.is_empty());
         if filled("items") && filled("updates") && filled("nodes") {
+            cache.insert(locale, (Instant::now(), body.clone()));
+        }
+        Ok(body)
+    }
+
+    /// What the vendors with a rotating stock have now.
+    pub async fn vendors(&self, locale: &str) -> Result<Arc<Value>, CatalogError> {
+        let locale = clean_locale(locale);
+        let mut cache = self.vendors.lock().await;
+        if let Some((at, hit)) = cache.get(&locale)
+            && at.elapsed() < VENDORS_TTL
+        {
+            return Ok(hit.clone());
+        }
+        let url = format!("{}/vendors?locale={locale}", self.base);
+        let body: Arc<Value> = Arc::new(self.get(&url).await?);
+        // a source not read yet: asks again next time
+        if ["baro", "varzia", "acrithis"]
+            .iter()
+            .all(|k| !body[k].is_null())
+        {
             cache.insert(locale, (Instant::now(), body.clone()));
         }
         Ok(body)

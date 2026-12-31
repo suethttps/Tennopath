@@ -27,6 +27,8 @@ export type Progress = {
    * itens tem maestria que os outros não conseguem mais: por isso vai junto com a conta.
    */
   founders: boolean
+  /** `vendor/item` → when it was bought. Whether it still counts depends on the vendor (`rotation.ts`). */
+  bought: Record<string, string>
   updated_at: string | null
 }
 
@@ -34,7 +36,7 @@ export const STORAGE_KEY = 'tennospath:progress:v1'
 /** Chave de quando o site se chamava BuildsFrame: migrada na primeira leitura. */
 export const LEGACY_STORAGE_KEY = 'buildsframe:progress:v1'
 
-export const emptyProgress = (): Progress => ({ version: 1, mr: null, items: {}, parts: {}, mods: {}, nodes: {}, steel: {}, intrinsics: {}, founders: false, updated_at: null })
+export const emptyProgress = (): Progress => ({ version: 1, mr: null, items: {}, parts: {}, mods: {}, nodes: {}, steel: {}, intrinsics: {}, founders: false, bought: {}, updated_at: null })
 
 /** Warframe → the companion that comes with it, which ranks up and gives mastery on its own. */
 const BUNDLED_PETS: Record<string, string> = {
@@ -75,6 +77,11 @@ function parseRanks(v: unknown): Record<string, number> {
   return isObject(v) ? Object.fromEntries(Object.entries(v).filter((e): e is [string, number] => valid(e[1]))) : {}
 }
 
+function parseBought(v: unknown): Record<string, string> {
+  const valid = (at: unknown): at is string => typeof at === 'string' && !Number.isNaN(Date.parse(at))
+  return isObject(v) ? Object.fromEntries(Object.entries(v).filter((e): e is [string, string] => e[0].includes('/') && valid(e[1]))) : {}
+}
+
 /** Valida o JSON (salvo ou importado). Erro = formato inválido. */
 export function parseProgress(value: unknown): Progress {
   if (!isObject(value) || value.version !== 1 || !isObject(value.items) || !isObject(value.mods)) {
@@ -98,6 +105,7 @@ export function parseProgress(value: unknown): Progress {
     intrinsics: parseRanks(value.intrinsics),
     // backups de antes da opção não têm o campo: escondido
     founders: value.founders === true,
+    bought: parseBought(value.bought),
     updated_at: typeof value.updated_at === 'string' ? value.updated_at : null,
   }
 }
@@ -118,6 +126,8 @@ export function mergeProgress(a: Progress, b: Progress): Progress {
   }
   const intrinsics = { ...a.intrinsics }
   for (const [k, v] of Object.entries(b.intrinsics)) intrinsics[k] = Math.max(intrinsics[k] ?? 0, v)
+  const bought = { ...a.bought }
+  for (const [k, at] of Object.entries(b.bought)) if (!bought[k] || Date.parse(at) > Date.parse(bought[k])) bought[k] = at
   const mr = a.mr === null ? b.mr : b.mr === null ? a.mr : Math.max(a.mr, b.mr)
   const updated = [a.updated_at, b.updated_at].filter((d): d is string => d !== null).sort()
   return {
@@ -130,6 +140,7 @@ export function mergeProgress(a: Progress, b: Progress): Progress {
     steel: unionSet(a.steel, b.steel),
     intrinsics,
     founders: a.founders || b.founders,
+    bought,
     updated_at: updated.at(-1) ?? null,
   }
 }
@@ -200,7 +211,7 @@ function subscribe(listener: () => void) {
 /** Já marcou alguma coisa (ou informou o MR). */
 export const hasProgress = (p: Progress) =>
   p.mr !== null ||
-  p.founders || [p.items, p.parts, p.mods, p.nodes, p.steel, p.intrinsics].some((marks) => Object.keys(marks).length > 0)
+  p.founders || [p.items, p.parts, p.mods, p.nodes, p.steel, p.intrinsics, p.bought].some((marks) => Object.keys(marks).length > 0)
 
 export function useProgress(): Progress {
   return useSyncExternalStore(subscribe, () => current)
@@ -257,6 +268,13 @@ export const progress = {
     if (rank > 0) intrinsics[id] = rank
     else delete intrinsics[id]
     write({ ...current, intrinsics })
+  },
+  /** Marks a purchase from a vendor with a rotating stock, as of now. */
+  setBought(key: string, on: boolean) {
+    const bought = { ...current.bought }
+    if (on) bought[key] = new Date().toISOString()
+    else delete bought[key]
+    write({ ...current, bought })
   },
   /** Mostrar ou esconder os itens dos pacotes de Fundador. */
   setFounders(founders: boolean) {

@@ -21,6 +21,7 @@ import Login from './pages/Login'
 import Planets from './pages/Planets'
 import Privacy from './pages/Privacy'
 import Regions from './pages/Regions'
+import Rotation from './pages/Rotation'
 
 export default function App() {
   useLang() // trocar o idioma renderiza o app todo de novo
@@ -64,6 +65,7 @@ export default function App() {
           <Route path="/planets" element={<Planets />} />
           <Route path="/regions" element={<Regions key="region" by="region" />} />
           <Route path="/updates" element={<Regions key="update" by="update" />} />
+          <Route path="/rotation" element={<Rotation />} />
           {/* página que saiu do site */}
           <Route path="/mods" element={<Navigate to="/mastery" replace />} />
           <Route path="/item" element={<ItemPage />} />
