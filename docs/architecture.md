@@ -113,9 +113,11 @@ Each project takes care of its own artifacts. A new service in `api/` must bring
   | `/planets` | Planets: missions and Junctions by planet, on the normal star chart and on the Steel Path (`?v=steel`), and Intrinsics (`?v=intrinsics`) |
   | `/regions` | By region: everything that gives mastery in each region (`?g=tau`) |
   | `/updates` | By update: everything that gives mastery in each update (`?g=38`) |
+  | `/rotation` | Rotation: what each vendor has now and what the player already bought |
   | `/item?u=<uniqueName>` | Item: image, base stats, where to get it, damage by type or abilities, and the wiki link |
 
-- **Menu:** Mastery (with Arsenal and Planets in its submenu), By region and By update, in
+- **Menu:** Mastery (with Arsenal and Planets in its submenu), By region, By update and
+  Rotation, in
   `src/components/Nav.tsx`. `/mods` left the site and redirects to `/mastery`; the back's
   `/api/mods` and `/api/arsenal` routes are still there. Mods that players had already
   marked stay in their saved progress.
@@ -147,6 +149,19 @@ Each project takes care of its own artifacts. A new service in `api/` must bring
     others. It also warns when a relic is vaulted and shows where it drops. Items with a
     part that no longer drops get a **Vaulted** badge on their image. For items that are not in the table, it shows the acquisition text from the
     official wiki, with credit and the CC BY-NC-SA 3.0 license.
+- **Vendor rotation:** `src/pages/Rotation.tsx` has a card for each of Teshin, Palladino,
+  Acrithis, Archimedean Yonta, The Circuit, Baro Ki'Teer and Varzia. On mobile it is under *More*.
+  - **Marks that expire:** a purchase is stored with its date (`bought` in the saved
+    progress), and it only counts while the vendor is in the cycle it was made in
+    (`src/lib/rotation.ts`). Nothing has to clear the marks, so it works with the site
+    closed and on every device. Weekly stocks renew on Mondays at 00:00 UTC, daily ones at
+    00:00 UTC, and Baro's and Varzia's when they come or change. One-time purchases stay
+    marked.
+  - **Fixed lists:** Teshin's 8-week rotation, Palladino's, Yonta's and Acrithis's possible
+    items are in `src/lib/rotation.ts`, taken from the wiki and kept by hand. Items with no
+    purchase limit are left out.
+  - **Current stock:** Baro, Varzia, The Circuit and Acrithis's draw come from
+    `/api/vendors`. Without it, the fixed lists still work.
 - **Missions without XP:** each planet panel has a short notice naming the missions that
   give no mastery XP, from `NO_XP` in `src/lib/starChart.ts`. It is kept by hand, because
   the service only stores the missions that give XP.
@@ -331,6 +346,7 @@ Each project takes care of its own artifacts. A new service in `api/` must bring
 | GET | `/api/drops?for=<unique_name>` | Where the item (with its parts) or the mod drops, from the official table |
 | GET | `/api/drops?name=<name>` | Where something drops, by its English name, such as a relic |
 | GET | `/api/mastery` | The items that give mastery, with parts, update and regions, and the star chart missions (`nodes`) |
+| GET | `/api/vendors` | What Baro, Varzia, The Circuit and Acrithis have now (`null` = not read yet) |
 | GET | `/api/auth/methods` | `{email, totp}`: which ways to sign in are on |
 | POST | `/api/auth/totp/setup` | `{username}`: checks the name is free and returns `{username, secret, uri, qr}` (`409` taken) |
 | POST | `/api/auth/totp/register` | `{username, secret, code}`: creates the account if the code matches, and signs in (`{name}` + `created: true` + cookie) |
@@ -379,6 +395,7 @@ Logs are controlled by `RUST_LOG` (default in `mise.toml`:
 | GET | `/items/{unique_name}` | One item |
 | GET | `/drops?for=` / `?name=` | Where an item, part, mod or relic drops |
 | GET | `/mastery` | The items that give mastery, with parts, update and regions, and the star chart missions |
+| GET | `/vendors` | What the vendors with a rotating stock have now |
 | GET | `/sync/status` | Last sync and hashes |
 | POST | `/sync` | Syncs now |
 

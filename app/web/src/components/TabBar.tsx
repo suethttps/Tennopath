@@ -45,7 +45,7 @@ const ICONS = {
 }
 
 /** Páginas que ficam no "Mais". */
-const MORE_PATHS = ['/mastery', '/about', '/privacy', '/login']
+const MORE_PATHS = ['/rotation', '/mastery', '/about', '/privacy', '/login']
 
 /** Abas do celular, embaixo da tela, ao alcance do polegar. O resto do topo vai para o "Mais". */
 export function TabBar() {
@@ -83,6 +83,7 @@ function MoreSheet({ onClose }: { onClose: () => void }) {
   return (
     <Modal title={t('Mais', 'More')} variant="sheet" onClose={onClose}>
       <nav className="more-links" aria-label={t('Mais páginas', 'More pages')} onClick={(e) => (e.target as Element).closest('a') && onClose()}>
+        <NavLink to="/rotation">{t('Rotação dos vendedores', 'Vendor rotation')}</NavLink>
         <NavLink to="/mastery">{t('Como funciona a maestria', 'How mastery works')}</NavLink>
         <NavLink to="/about">{t('Sobre o site', 'About')}</NavLink>
         <NavLink to="/privacy">{t('Privacidade', 'Privacy')}</NavLink>

@@ -65,6 +65,7 @@ export function Nav() {
       </div>
       <NavLink to="/regions">{t('Por região', 'By region')}</NavLink>
       <NavLink to="/updates">{t('Por update', 'By update')}</NavLink>
+      <NavLink to="/rotation">{t('Rotação', 'Rotation')}</NavLink>
     </nav>
   )
 }
