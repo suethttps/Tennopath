@@ -150,18 +150,19 @@ Each project takes care of its own artifacts. A new service in `api/` must bring
     part that no longer drops get a **Vaulted** badge on their image. For items that are not in the table, it shows the acquisition text from the
     official wiki, with credit and the CC BY-NC-SA 3.0 license.
 - **Vendor rotation:** `src/pages/Rotation.tsx` has a card for each of Teshin, Palladino,
-  Acrithis, Archimedean Yonta, The Circuit, Baro Ki'Teer and Varzia. On mobile it is under *More*.
+  Acrithis, Bird 3, Archimedean Yonta, The Circuit, Natahgasa, Baro Ki'Teer and Varzia. On mobile it is under *More*.
   - **Marks that expire:** a purchase is stored with its date (`bought` in the saved
     progress), and it only counts while the vendor is in the cycle it was made in
     (`src/lib/rotation.ts`). Nothing has to clear the marks, so it works with the site
     closed and on every device. Weekly stocks renew on Mondays at 00:00 UTC, daily ones at
     00:00 UTC, and Baro's and Varzia's when they come or change. One-time purchases stay
     marked.
-  - **Fixed lists:** Teshin's 8-week rotation, Palladino's, Yonta's and Acrithis's possible
-    items are in `src/lib/rotation.ts`, taken from the wiki and kept by hand. Items with no
+  - **Fixed lists:** Teshin's 8-week rotation, Bird 3's 3-week Archon Shard (Azure, Amber,
+    Crimson, from Monday 2022-09-12), Palladino's, Yonta's and Acrithis's possible items are
+    in `src/lib/rotation.ts`, taken from the wiki and kept by hand, with DE's names. Items with no
     purchase limit are left out.
-  - **Current stock:** Baro, Varzia, The Circuit and Acrithis's draw come from
-    `/api/vendors`. Without it, the fixed lists still work.
+  - **Current stock:** Baro, Varzia, The Circuit, and Acrithis's and Natahgasa's draws come
+    from `/api/vendors`. A wiki report only counts in the week it was made. Without it, the fixed lists still work.
 - **Missions without XP:** each planet panel has a short notice naming the missions that
   give no mastery XP, from `NO_XP` in `src/lib/starChart.ts`. It is kept by hand, because
   the service only stores the missions that give XP.
@@ -346,7 +347,7 @@ Each project takes care of its own artifacts. A new service in `api/` must bring
 | GET | `/api/drops?for=<unique_name>` | Where the item (with its parts) or the mod drops, from the official table |
 | GET | `/api/drops?name=<name>` | Where something drops, by its English name, such as a relic |
 | GET | `/api/mastery` | The items that give mastery, with parts, update and regions, and the star chart missions (`nodes`) |
-| GET | `/api/vendors` | What Baro, Varzia, The Circuit and Acrithis have now (`null` = not read yet) |
+| GET | `/api/vendors` | What Baro, Varzia, The Circuit, Acrithis and Natahgasa have now (`null` = not read yet) |
 | GET | `/api/auth/methods` | `{email, totp}`: which ways to sign in are on |
 | POST | `/api/auth/totp/setup` | `{username}`: checks the name is free and returns `{username, secret, uri, qr}` (`409` taken) |
 | POST | `/api/auth/totp/register` | `{username, secret, code}`: creates the account if the code matches, and signs in (`{name}` + `created: true` + cookie) |
